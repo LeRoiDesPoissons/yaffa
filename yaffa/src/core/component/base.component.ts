@@ -1,4 +1,6 @@
 import { Emitter } from "./helpers/emitter";
+import { directiveRegistry } from "../directives/directive-registry";
+import { ActiveDirectiveHandle } from "../directives/types";
 import { hmrRegistry } from "./hmr";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { scheduleUpdate } from "./scheduler";
@@ -165,6 +167,12 @@ export abstract class BaseComponent extends SafeHTMLElement {
 
   public __registerCleanup(fn: () => void) {
     this.__cleanups.push(fn);
+  }
+
+  public __applyDirective(el: HTMLElement, name: string, initialValue: unknown): ActiveDirectiveHandle {
+    const handle = directiveRegistry.mount(name, el, initialValue);
+    this.__registerCleanup(() => handle.destroy());
+    return handle;
   }
 
   public __recordInputChange(prop: string, prev: unknown, current: unknown) {

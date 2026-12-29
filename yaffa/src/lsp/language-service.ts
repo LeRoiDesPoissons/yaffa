@@ -114,6 +114,41 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
     detail: 'Yaffa template reference',
     documentation: 'Registers an element or child component reference accessible via `@ViewChild(\'refName\')`.\n\n**Example**\n```html\n<input #searchInput type="text" />\n```',
     insertText: '#$1'
+  },
+  {
+    label: 'use:clickOutside',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Invokes a handler when a click occurs outside this element (Shadow DOM aware).\n\n**Example**\n```html\n<div use:clickOutside="closeMenu">...</div>\n```',
+    insertText: 'use:clickOutside="$1"'
+  },
+  {
+    label: 'use:tooltip',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Shows a floating tooltip on hover/focus rendered in `document.body`.\n\n**Example**\n```html\n<button use:tooltip="\'Delete task\'">Delete</button>\n```',
+    insertText: 'use:tooltip="$1"'
+  },
+  {
+    label: 'use:autofocus',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Automatically focuses the element when mounted.\n\n**Example**\n```html\n<input use:autofocus type="text" />\n```',
+    insertText: 'use:autofocus'
+  },
+  {
+    label: 'use:trapFocus',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Traps Tab / Shift+Tab keyboard focus inside this element while active.\n\n**Example**\n```html\n<div use:trapFocus="isModalOpen">...</div>\n```',
+    insertText: 'use:trapFocus="$1"'
+  },
+  {
+    label: 'use:intersectionObserver',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Observes element visibility with `IntersectionObserver`.\n\n**Example**\n```html\n<section use:intersectionObserver="onVisible">...</section>\n```',
+    insertText: 'use:intersectionObserver="$1"'
   }
 ];
 

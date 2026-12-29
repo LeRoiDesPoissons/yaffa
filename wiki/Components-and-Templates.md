@@ -155,3 +155,33 @@ export class PillComponent {
   }
 }
 ```
+
+
+## Directives (`@Directive` & `use:<name>`)
+
+Attach reusable DOM behaviors to any element without wrapper components:
+
+```html
+<div use:clickOutside="closeMenu" use:trapFocus="isOpen">
+  <input use:autofocus type="text" />
+  <button use:tooltip="'Save changes'">Save</button>
+</div>
+```
+
+Built-in directives: `clickOutside`, `tooltip`, `autofocus`, `trapFocus`, and `intersectionObserver`.
+
+Create custom directives with `@Directive({ name })` or `registerDirective(name, fn)`:
+
+```ts
+import { Directive } from '@leroidespoissons/yaffa/core';
+
+@Directive({ name: 'highlight' })
+export class HighlightDirective {
+  onMount(el: HTMLElement, color: string) {
+    el.style.backgroundColor = color || 'yellow';
+  }
+  onUpdate(el: HTMLElement, color: string) {
+    el.style.backgroundColor = color || 'yellow';
+  }
+}
+```

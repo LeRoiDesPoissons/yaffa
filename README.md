@@ -55,7 +55,7 @@ export default defineConfig({
 
 Sub-package	Purpose
 #### @leroidespoissons/yaffa/core
-  - `@Component`, `@Module`, `@Injectable`, `@Pipe`
+  - `@Component`, `@Module`, `@Injectable`, `@Pipe`, `@Directive`
   - `@Prop`, `@Emit`, `@Model`, `@ViewChild`, `@Observe`, `@Reflect`, `@On`
   - `Emitter`, `bootstrapModule`, `createFeatureModule`
   - `InjectionToken`, `DIContainer`, and `useValue` / `useClass` / `useFactory` providers

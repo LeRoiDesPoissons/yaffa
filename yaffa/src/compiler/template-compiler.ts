@@ -204,6 +204,16 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         if (refName) {
           mOut.push(`this.__refs[${JSON.stringify(refName)}] = ${elRef};`);
         }
+      } else if (attr.startsWith('use:')) {
+        const dirName = attr.slice(4).trim();
+        const dirRef = `${prefix}dir_${idCounter++}`;
+        const dirDecl = prefix ? '' : 'const ';
+        const hasVal = val.trim().length > 0;
+        const compiledVal = hasVal ? compileExpression(val, localVars) : 'true';
+        mOut.push(`${dirDecl}${dirRef} = this.__applyDirective(${elRef}, ${JSON.stringify(dirName)}, ${compiledVal});`);
+        if (hasVal) {
+          uOut.push(`${dirRef}.update(${compiledVal});`);
+        }
       } else if (attr.startsWith('@')) {
         const eventName = attr.slice(1);
         const handler = compileEventHandler(val, localVars);
