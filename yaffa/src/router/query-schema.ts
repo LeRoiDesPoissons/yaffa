@@ -21,23 +21,15 @@ export type ParsedQuery<S extends QuerySchema> = {
 /**
  * Parses raw URL query params (from `CurrentNavigation.query` or `URLSearchParams`)
  * into a strongly typed object according to a schema.
- *
- * @example
- * ```ts
- * const q = parseQueryParams(nav.query, {
- *   page: { type: 'number', default: 1 },
- *   active: { type: 'boolean', default: false },
- *   filter: { type: 'string', default: 'all' }
- * });
- * // q.page is number, q.active is boolean, q.filter is string
- * ```
  */
 export function parseQueryParams<S extends QuerySchema>(
   raw: Record<string, string | undefined> | URLSearchParams,
   schema: S
 ): ParsedQuery<S> {
-  const getVal = (key: string): string | undefined =>
-    raw instanceof URLSearchParams ? (raw.get(key) ?? undefined) : raw[key];
+  const getVal = (key: string): string | undefined => {
+    if (raw instanceof URLSearchParams) return raw.get(key) ?? undefined;
+    return Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : undefined;
+  };
 
   const out: Record<string, unknown> = {};
   for (const [key, def] of Object.entries(schema)) {
@@ -45,11 +37,17 @@ export function parseQueryParams<S extends QuerySchema>(
     if ('parse' in def) {
       out[key] = str === undefined && 'default' in def ? def.default : def.parse(str);
     } else if (def.type === 'number') {
-      const n = str !== undefined && str !== '' ? Number(str) : NaN;
-      out[key] = Number.isNaN(n) ? (def.default ?? 0) : n;
+      const n = str !== undefined && str.trim() !== '' ? Number(str) : NaN;
+      out[key] = Number.isFinite(n) ? n : (def.default ?? 0);
     } else if (def.type === 'boolean') {
-      if (str === undefined) out[key] = def.default ?? false;
-      else out[key] = str === 'true' || str === '1' || str === '';
+      if (str === undefined) {
+        out[key] = def.default ?? false;
+      } else {
+        const lower = str.trim().toLowerCase();
+        if (lower === 'true' || lower === '1' || lower === '') out[key] = true;
+        else if (lower === 'false' || lower === '0') out[key] = false;
+        else out[key] = def.default ?? false;
+      }
     } else {
       out[key] = str ?? def.default ?? '';
     }
