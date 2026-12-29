@@ -22,8 +22,8 @@
     <p *else-if="status === 'ready'">Ready state!</p>
     <p *else>Idle state.</p>
 
-    <button type="button" @click="cycleRole()">Role: {{ role }}</button>
-    <div *switch="role">
+    <button type="button" @click="cycleRole()">Role: {{ userRole }}</button>
+    <div *switch="userRole">
       <span *case="'admin'">Role Badge: Administrator</span>
       <span *case="'editor'">Role Badge: Editor</span>
       <span *default>Role Badge: Viewer</span>

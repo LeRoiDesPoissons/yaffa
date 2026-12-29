@@ -14,7 +14,7 @@ export class ShowcaseComponent {
 
   // Control flow (*else-if, *switch, *for/*empty)
   status: 'idle' | 'loading' | 'ready' = 'ready';
-  role: 'admin' | 'editor' | 'viewer' = 'admin';
+  userRole: 'admin' | 'editor' | 'viewer' = 'admin';
   tags = new FormArray([new FormField('web-components'), new FormField('signals')]);
   newTag = '';
 
@@ -53,7 +53,7 @@ export class ShowcaseComponent {
   }
 
   cycleRole() {
-    this.role = this.role === 'admin' ? 'editor' : this.role === 'editor' ? 'viewer' : 'admin';
+    this.userRole = this.userRole === 'admin' ? 'editor' : this.userRole === 'editor' ? 'viewer' : 'admin';
   }
 
   openModal() {
