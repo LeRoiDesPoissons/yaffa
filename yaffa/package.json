@@ -55,10 +55,10 @@
     "test": "vitest run",
     "postinstall": "node -e \"import('node:fs').then(async fs => { if (fs.existsSync('dist/cli/index.js')) { const cp = await import('node:child_process'); cp.spawnSync(process.execPath, ['dist/cli/index.js', 'setup-ide', '--silent'], { stdio: 'inherit' }); } })\"",
     "prepack": "yarn build && yarn build:ide",
-    "release": "yarn test && yarn --cwd ../vscode-yaffa test && npm publish",
-    "release:patch": "npm version patch",
-    "release:minor": "npm version minor",
-    "release:major": "npm version major",
+    "release": "node scripts/release.ts",
+    "release:patch": "node scripts/release.ts patch",
+    "release:minor": "node scripts/release.ts minor",
+    "release:major": "node scripts/release.ts major",
     "publish:wiki": "node scripts/publish-wiki.ts"
   },
   "peerDependencies": {
