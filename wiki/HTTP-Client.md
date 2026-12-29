@@ -67,3 +67,23 @@ try {
 - Concurrent `GET` requests to the same URL/key automatically share one in-flight `fetch()` promise.
 - Pass `staleWhileRevalidate: true` to return expired cached data immediately while refreshing in the background.
 - Use `this.useResource((signal) => http.get('/items', { signal }))` inside any component to automatically abort in-flight requests on unmount.
+
+
+## OpenAPI 3.x Schema Codegen & Runtime Validation
+
+Generate `src/yaffa-api.d.ts` from an OpenAPI 3.x JSON schema (including optional `x-yaffa-ws` WebSocket channels):
+
+```bash
+yaffa api:sync ./openapi.json
+```
+
+Enable runtime validation on `HttpClient` (defaults to `'strict'`, configurable `'strict' | 'warn' | 'off'`) and `WebSocketClient`:
+
+```ts
+import { HttpClient, createWsSchemaValidator } from '@leroidespoissons/yaffa/http';
+import { WebSocketClient } from '@leroidespoissons/yaffa/ws';
+import schema from './openapi.json';
+
+http.useSchema(schema, { mode: 'strict' });
+ws.setSchemaValidator(createWsSchemaValidator(schema, 'strict'));
+```

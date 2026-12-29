@@ -1,5 +1,12 @@
 import { Injectable } from "../core";
 import { HttpError } from "./helpers";
+import {
+  ApiSchemaValidationError,
+  ApiSchemaValidationMode,
+  matchOpenApiPath,
+  OpenApiDocument,
+  validateAgainstJsonSchema
+} from "./schema/openapi-schema";
 import { RequestInterceptor, ResponseInterceptor, HttpRequestOptions, HttpRequestConfig, RetryConfig, CacheKey } from "./types";
 
 interface CacheEntry {
@@ -64,6 +71,17 @@ export class HttpClient {
   private cache = new Map<string, CacheEntry>();
   private inFlight = new Map<string, InFlightEntry>();
   private trackedFlights = new Set<InFlightEntry>();
+  private apiSchema: OpenApiDocument | null = null;
+  private schemaValidationMode: ApiSchemaValidationMode = 'strict';
+
+  /**
+   * Registers an OpenAPI 3.x JSON schema for runtime request/response validation.
+   * Defaults to `'strict'` mode (throws {@link ApiSchemaValidationError} on mismatch).
+   */
+  public useSchema(doc: OpenApiDocument | null, options: { mode?: ApiSchemaValidationMode } = {}): void {
+    this.apiSchema = doc;
+    this.schemaValidationMode = options.mode ?? 'strict';
+  }
 
   /** Configures a default `baseUrl` and/or default request `headers` for all requests. */
   public configure(options: { baseUrl?: string; headers?: Record<string, string> }) {
@@ -417,6 +435,26 @@ export class HttpClient {
     }
 
     const fullUrl = this.buildUrl(config.url, config.params);
+
+    const matchedOp =
+      this.apiSchema && this.schemaValidationMode !== 'off'
+        ? matchOpenApiPath(fullUrl, this.apiSchema.paths)?.item?.[
+            config.method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete'
+          ]
+        : undefined;
+
+    if (matchedOp && this.apiSchema && config.body !== undefined) {
+      const reqSchema = matchedOp.requestBody?.content?.['application/json']?.schema;
+      if (reqSchema) {
+        const issues = validateAgainstJsonSchema(config.body, reqSchema, this.apiSchema);
+        if (issues.length > 0) {
+          const err = new ApiSchemaValidationError('request', `${config.method} ${fullUrl}`, issues);
+          if (this.schemaValidationMode === 'strict') throw err;
+          console.warn(err.message);
+        }
+      }
+    }
+
     const headers: Record<string, string> = { ...config.headers };
 
     let serializedBody: BodyInit | undefined;
@@ -489,6 +527,19 @@ export class HttpClient {
 
       if (!response.ok) {
         throw new HttpError(response.status, response.statusText, data, fullUrl);
+      }
+
+      if (matchedOp && this.apiSchema) {
+        const respDef = matchedOp.responses?.[String(response.status)] ?? matchedOp.responses?.['200'];
+        const respSchema = respDef?.content?.['application/json']?.schema;
+        if (respSchema) {
+          const issues = validateAgainstJsonSchema(data, respSchema, this.apiSchema);
+          if (issues.length > 0) {
+            const err = new ApiSchemaValidationError('response', `${config.method} ${fullUrl}`, issues);
+            if (this.schemaValidationMode === 'strict') throw err;
+            console.warn(err.message);
+          }
+        }
       }
 
       return data as T;

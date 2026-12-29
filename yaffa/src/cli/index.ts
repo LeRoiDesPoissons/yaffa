@@ -9,6 +9,7 @@ import { runNew } from './run-new';
 import { runRoutes } from './run-routes';
 import { runToolCommand } from './run-script';
 import { runSetupIde } from './run-setup-ide';
+import { runApiSync } from './run-api-sync';
 
 const YAFFA_VERSION = (() => {
   try {
@@ -79,6 +80,9 @@ export function runCli(argv = process.argv) {
     if (!ok) process.exit(1);
   } else if (command === 'routes') {
     runRoutes();
+  } else if (command === 'api:sync') {
+    const ok = runApiSync(arg1);
+    if (!ok) process.exit(1);
   } else if (command === 'setup-ide') {
     const ok = runSetupIde({ silent, editor });
     if (!ok) process.exit(1);
