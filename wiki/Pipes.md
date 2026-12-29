@@ -33,3 +33,21 @@ Import the pipe module once (e.g. in `app.module.ts`) so `@Pipe()` registers it 
 ```html
 <p>{{ task.title | truncate:30 }}</p>
 ```
+
+
+## Built-in i18n (`translate`, `number`, `setLocale`)
+
+Register translations and switch locales reactively at runtime:
+
+```ts
+import { registerTranslations, setLocale, t } from '@leroidespoissons/yaffa/core';
+
+registerTranslations('en-US', { greeting: 'Hello {name}!' });
+registerTranslations('nl-NL', { greeting: 'Hallo {name}!' });
+setLocale('nl-NL');
+```
+
+```html
+<h1>{{ 'greeting' | translate }}</h1>
+<span>{{ total | number }}</span>
+```

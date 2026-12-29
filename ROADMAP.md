@@ -14,7 +14,7 @@ Future features and enhancements identified for Yaffa.
 - [x] **Deferred Rendering (`*defer`)** — Defer loading and mounting below-the-fold components until viewport entry, idle time, or interaction.
 - [x] **Direct Fine-Grained DOM Updaters** — Bind `ref()` / `derived()` reads directly to individual text/attribute updaters to bypass component-wide dirty checks.
 - [x] **Component-Scoped DI (`providers` on `@Component`)** — Hierarchical service instances scoped to a component subtree and disposed on unmount.
-- [ ] **Built-in i18n** — Locale-aware `date`, `currency`, `number`, and `translate` pipes with reactive locale switching.
+- [x] **Built-in i18n** — Locale-aware `date`, `currency`, `number`, and `translate` pipes with reactive locale switching.
 
 ## Forms, Router & Data
 - [ ] **Forms**: Async validators, `FormArray`, `touched`/`dirty`/`submitted` states, and Zod/Valibot schema adapters.

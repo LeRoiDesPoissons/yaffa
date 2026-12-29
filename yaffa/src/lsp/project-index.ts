@@ -63,6 +63,14 @@ const BUILTIN_PIPES: IndexedPipe[] = [
   {
     name: 'date',
     description: 'Built-in pipe: formats a `Date`, ISO string, or epoch number using `toLocaleDateString`.\n\n**Example**\n```html\n{{ createdAt | date:\'en-US\' }}\n```'
+  },
+  {
+    name: 'number',
+    description: 'Built-in i18n pipe: formats a number using `Intl.NumberFormat` and the active locale.\n\n**Example**\n```html\n{{ total | number:\'en-US\':2:2 }}\n```'
+  },
+  {
+    name: 'translate',
+    description: 'Built-in i18n pipe: translates a message key using `registerTranslations()` and the reactive `currentLocale`.\n\n**Example**\n```html\n{{ \'app.title\' | translate }}\n```'
   }
 ];
 

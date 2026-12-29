@@ -7,5 +7,6 @@ export * from './boundaries';
 export * from './devtools';
 export * from './module';
 export * from './pipes';
+export * from './i18n';
 export * from './reactivity';
 export * from './types';
