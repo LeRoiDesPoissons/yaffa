@@ -5,6 +5,7 @@ import { applySharedStyles } from "../styles/shared-styles";
 import { YAFFA_ERROR_EVENT, YaffaErrorEventDetail } from "../boundaries/error-boundary";
 import { hmrRegistry } from "./hmr";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
+import { effect } from "../reactivity/effect";
 import { scheduleUpdate } from "./scheduler";
 import { KeyedPoolEntry, OnMount, OnUnmount, OnChanges, SimpleChange } from "./types";
 
@@ -171,6 +172,11 @@ export abstract class BaseComponent extends SafeHTMLElement {
 
   public __registerCleanup(fn: () => void) {
     this.__cleanups.push(fn);
+  }
+
+  public __bindEffect(fn: () => void): void {
+    const stop = effect(fn);
+    this.__registerCleanup(stop);
   }
 
   public __applyDirective(el: HTMLElement, name: string, initialValue: unknown): ActiveDirectiveHandle {

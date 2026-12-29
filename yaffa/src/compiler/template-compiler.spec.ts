@@ -106,5 +106,8 @@ describe('compileTemplate & typeCheckTemplate', () => {
     const deferred = compileTemplate('<heavy-chart *defer="viewport"></heavy-chart>');
     expect(deferred.mountCode).toContain('this.__setupDefer(');
     expect(deferred.mountCode).toContain('"viewport"');
+
+    const fineGrained = compileTemplate('<span>{{ count() }}</span>');
+    expect(fineGrained.mountCode).toContain('this.__bindEffect(');
   });
 });

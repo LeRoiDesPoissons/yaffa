@@ -141,3 +141,8 @@ Coordinate loading and error states across one or more `resource()` handles:
   <dashboard-panel></dashboard-panel>
 </yaffa-suspense>
 ```
+
+
+## Direct Fine-Grained DOM Updaters
+
+Signal interpolations like `{{ count() }}` or `{{ doubled() }}` are compiled directly into `this.__bindEffect(...)` updaters so changing a `ref()` updates only that `Text` node without running a component-wide dirty check. You can also use `bindText()`, `bindAttr()`, and `bindProp()` directly from `@leroidespoissons/yaffa/core`.

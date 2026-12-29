@@ -72,7 +72,11 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         const valVar = `__v_${idCounter++}`;
         mOut.push(`${decl}${tRef} = document.createTextNode('');`);
         mOut.push(`${parentExpr}.appendChild(${tRef});`);
-        uOut.push(`const ${valVar} = ${expr}; if (${tRef}.nodeValue !== ${valVar}) { ${tRef}.nodeValue = ${valVar}; }`);
+        if (prefix === 'this._nodes.' && localVars.length === 0 && /\(\s*\)/.test(node.text)) {
+          mOut.push(`this.__bindEffect(() => { const ${valVar} = ${expr}; if (${tRef}.nodeValue !== ${valVar}) { ${tRef}.nodeValue = ${valVar}; } });`);
+        } else {
+          uOut.push(`const ${valVar} = ${expr}; if (${tRef}.nodeValue !== ${valVar}) { ${tRef}.nodeValue = ${valVar}; }`);
+        }
       } else {
         mOut.push(`${parentExpr}.appendChild(document.createTextNode(${JSON.stringify(node.text)}));`);
       }
