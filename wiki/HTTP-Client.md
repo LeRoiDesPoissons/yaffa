@@ -177,3 +177,35 @@ HttpModule.forRoot({
   ],
 });
 ```
+
+
+### Feature-Level Configuration (`HttpModule.forFeature`)
+
+Feature modules can register a pre-scoped `ScopedHttpClient` targeting a specific path prefix with feature-specific middlewares:
+
+```ts
+import { Module, Injectable, InjectionToken, Inject } from '@leroidespoissons/yaffa/core';
+import { HttpModule, ScopedHttpClient, apiKeyAuth } from '@leroidespoissons/yaffa/http';
+
+export const USERS_HTTP = new InjectionToken<ScopedHttpClient<'/users'>>('USERS_HTTP');
+
+@Module({
+  imports: [
+    HttpModule.forFeature({
+      path: '/users',
+      token: USERS_HTTP,
+      middlewares: [apiKeyAuth('users-feature-key')],
+    }),
+  ],
+})
+export class UsersModule {}
+
+@Injectable()
+export class UsersService {
+  constructor(@Inject(USERS_HTTP) private readonly api: ScopedHttpClient<'/users'>) {}
+
+  getById(id: string) {
+    return this.api.get(`/${id}`); // -> GET /api/users/{id} with root + feature middlewares
+  }
+}
+```

@@ -75,12 +75,14 @@ Sub-package	Purpose
   - Redux-style `Store`, `createStore`, `effectActionMiddleware`, `createEffectAction`
   - `store.connect(this)` for automatic batched component updates
 #### @leroidespoissons/yaffa/http
-  - Injectable `HttpClient` with typed `get`/`post`/`put`/`patch`/`delete` methods
-  - OpenAPI 3.x runtime schema validation (`http.useSchema(doc, { mode: 'strict' | 'warn' | 'off' })`) and `yaffa api:sync <openapi.json>` type codegen
+  - Injectable `HttpClient`, `HttpModule.forRoot()`, `HttpModule.forFeature()`, and path-scoped `http.scope('/users')` clients
+  - Typed middleware pipelines (`pipeMiddlewares`), auth strategies (`bearerAuth`, `jwtAuth`, `oauth2Auth`, `basicAuth`, `apiKeyAuth`, `cookieSessionAuth`), `xsrfMiddleware`, `refreshAuthInterceptor`, and upload/download progress callbacks
+  - OpenAPI 3.x runtime schema validation (`schema` or `schemaUrl`, `'strict' | 'warn' | 'off'`) and `yaffa api:sync <file-or-url>` type codegen
   - Request/response interceptors, `Blob`/`URLSearchParams`/`FormData` body support, and `+json` / empty-body handling
   - Exponential-backoff retries and bounded hierarchical `CacheKey` caching with race-safe invalidation
 #### @leroidespoissons/yaffa/ws
-  - `WebSocketClient` with reactive `status` / `lastError` signals, exponential-backoff auto-reconnect, heartbeat/ping-pong, outbound message queue, and optional OpenAPI `x-yaffa-ws` schema validation
+  - `WebSocketClient`, `WebSocketModule.forRoot()`, `WebSocketModule.forFeature()`, and channel-scoped `ws.scope('chat:')` clients
+  - Typed middleware pipelines (`pipeWsMiddlewares`), auth helpers (`wsBearerAuth`, `wsApiKeyAuth`, `wsQueryTokenAuth`, `handshakeAuth`), RPC `ws.request()`, room `join()`/`leave()` auto-resubscribe, reactive `status`/`lastError` signals, exponential-backoff reconnect, heartbeats, outbound queue, and OpenAPI `x-yaffa-ws` schema validation
 #### @leroidespoissons/yaffa/vite
   - Build-time AST transformer & smart expression compiler
   - Deterministic client bundle splitting (`yaffa-runtime`, `vendor`, route chunks) & SHA-256 `yaffa-manifest.json` emission

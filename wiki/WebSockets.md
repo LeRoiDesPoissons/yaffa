@@ -69,3 +69,35 @@ export class ChatService {
 - **Rooms / Auto-Resubscribe**: `ws.join('room:42')` / `ws.leave('room:42')` remembers active rooms and automatically re-joins them after a reconnect.
 - **Feature Modules & Middlewares**: Use `WebSocketModule.forFeature({ channel: 'chat:', token: CHAT_WS, middlewares: [wsBearerAuth(...), wsApiKeyAuth(...)] })` or `ws.scope('chat:').use(...)`.
 - **DevTools**: Outbound `SEND`/`RPC` and inbound `RECV` frames are automatically logged in the DevTools **Requests** tab and timeline.
+
+
+### Feature-Level Configuration (`WebSocketModule.forFeature`)
+
+Feature modules can register a channel-scoped `ScopedWebSocketClient` with extra feature-level middlewares (inheriting any global middlewares from `WebSocketModule.forRoot()`):
+
+```ts
+import { Module, Injectable, InjectionToken, Inject } from '@leroidespoissons/yaffa/core';
+import { WebSocketModule, ScopedWebSocketClient, wsApiKeyAuth } from '@leroidespoissons/yaffa/ws';
+
+export const CHAT_WS = new InjectionToken<ScopedWebSocketClient<'chat:'>>('CHAT_WS');
+
+@Module({
+  imports: [
+    WebSocketModule.forFeature({
+      channel: 'chat:',
+      token: CHAT_WS,
+      middlewares: [wsApiKeyAuth('chat-feature-key')],
+    }),
+  ],
+})
+export class ChatModule {}
+
+@Injectable()
+export class ChatService {
+  constructor(@Inject(CHAT_WS) private readonly ws: ScopedWebSocketClient<'chat:'>) {}
+
+  sendMessage(text: string) {
+    this.ws.send('message', { text }); // -> emits 'chat:message' with root + feature middlewares
+  }
+}
+```
