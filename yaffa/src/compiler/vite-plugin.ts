@@ -8,6 +8,7 @@ import { validateTemplateTags } from './tag-validator';
 import { scanProjectRegistry } from './scan-project-registry';
 import { syncRouteTypesFile } from './scan-project-routes';
 import { buildYaffaManifest, yaffaManualChunks } from './bundle-optimizer';
+import { generateApiTypesFromOpenApi, OpenApiDocument } from '../http/schema/openapi-schema';
 import { ProjectRegistry, YaffaPluginOptions, YaffaVitePlugin } from './types';
 
 function normalizeAssetKey(filePath: string): string {
@@ -27,6 +28,7 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
   const emitManifest = options.manifest ?? true;
   let cachedRegistry: ProjectRegistry | null = null;
   let projectRoot = process.cwd();
+  let isBuildCommand = true;
   const assetToComponent = new Map<string, Set<string>>();
 
   function getRegistry(): ProjectRegistry {
@@ -72,11 +74,41 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
 
     configResolved(config) {
       projectRoot = config.root || process.cwd();
+      isBuildCommand = config.command === 'build';
     },
 
-    buildStart() {
+    async buildStart() {
       cachedRegistry = null;
       getRegistry();
+
+      if (options.apiSchema && (isBuildCommand || options.syncApiOnDev)) {
+        const src = options.apiSchema;
+        let doc: OpenApiDocument;
+        if (/^https?:\/\//i.test(src)) {
+          const res = await fetch(src, { headers: { Accept: 'application/json' } });
+          if (!res.ok) {
+            throw new Error(`[yaffa] Failed to fetch OpenAPI schema from ${src}: HTTP ${res.status}`);
+          }
+          doc = (await res.json()) as OpenApiDocument;
+        } else {
+          const abs = path.resolve(projectRoot, src);
+          if (!fs.existsSync(abs)) {
+            throw new Error(`[yaffa] OpenAPI schema file not found: ${abs}`);
+          }
+          doc = JSON.parse(fs.readFileSync(abs, 'utf-8')) as OpenApiDocument;
+        }
+
+        if (!doc || typeof doc.openapi !== 'string' || typeof doc.paths !== 'object' || doc.paths === null) {
+          throw new Error(`[yaffa] Invalid OpenAPI 3.x schema at ${src}: expected "openapi" string and "paths" object.`);
+        }
+
+        const outPath = path.resolve(projectRoot, 'src', 'yaffa-api.d.ts');
+        const dts = generateApiTypesFromOpenApi(doc);
+        if (!fs.existsSync(outPath) || fs.readFileSync(outPath, 'utf-8') !== dts) {
+          fs.mkdirSync(path.dirname(outPath), { recursive: true });
+          fs.writeFileSync(outPath, dts, 'utf-8');
+        }
+      }
     },
 
     handleHotUpdate({ file, server }) {
