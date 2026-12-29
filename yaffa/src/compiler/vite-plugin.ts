@@ -16,6 +16,27 @@ function normalizeAssetKey(filePath: string): string {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
+function detectSchemaUrlFromModules(srcRoot: string): string | null {
+  if (!fs.existsSync(srcRoot)) return null;
+  const stack = [srcRoot];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && entry.name !== 'dist') stack.push(full);
+      } else if (entry.name.endsWith('.module.ts')) {
+        const content = fs.readFileSync(full, 'utf-8');
+        if (/(?:HttpModule|WebSocketModule)\.forRoot\s*\(/.test(content)) {
+          const match = content.match(/\bschemaUrl\s*:\s*['"`]([^'"`]+)['"`]/);
+          if (match?.[1]) return match[1];
+        }
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Vite plugin that compiles Yaffa `@Component()` templates and styles into direct Shadow DOM instructions,
  * injects `@Injectable()` constructor metadata, validates custom element tags, and enables HMR.
@@ -81,8 +102,11 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
       cachedRegistry = null;
       getRegistry();
 
-      if (options.apiSchema && (isBuildCommand || options.syncApiOnDev)) {
-        const src = options.apiSchema;
+      const schemaSource =
+        options.apiSchema ?? detectSchemaUrlFromModules(path.resolve(projectRoot, 'src'));
+
+      if (schemaSource && (isBuildCommand || options.syncApiOnDev)) {
+        const src = schemaSource;
         let doc: OpenApiDocument;
         if (/^https?:\/\//i.test(src)) {
           const res = await fetch(src, { headers: { Accept: 'application/json' } });
