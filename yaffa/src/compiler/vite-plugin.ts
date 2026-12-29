@@ -3,11 +3,16 @@ import path from 'node:path';
 import { Plugin } from 'vite';
 import { transformComponentClass } from './class-transformer';
 import { compileTemplate } from './template-compiler';
-import { typeCheckTemplate } from './typecheck';
+import { invalidateTypecheckCache, typeCheckTemplate } from './typecheck';
 import { validateTemplateTags } from './tag-validator';
 import { scanProjectRegistry } from './scan-project-registry';
 import { syncRouteTypesFile } from './scan-project-routes';
 import { ProjectRegistry, YaffaPluginOptions, YaffaVitePlugin } from './types';
+
+function normalizeAssetKey(filePath: string): string {
+  const resolved = path.resolve(filePath).replace(/\\/g, '/');
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
 
 /**
  * Vite plugin that compiles Yaffa `@Component()` templates and styles into direct Shadow DOM instructions,
@@ -44,9 +49,10 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
     },
 
     handleHotUpdate({ file, server }) {
-      const normalized = path.resolve(file);
+      const normalized = normalizeAssetKey(file);
       if (file.endsWith('.ts') && !file.endsWith('yaffa-routes.d.ts')) {
         cachedRegistry = null;
+        invalidateTypecheckCache(file);
         if (file.endsWith('.module.ts')) {
           getRegistry();
         }
@@ -65,20 +71,25 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
         if (mods.length > 0) return mods;
       }
 
-      if (file.endsWith('.component.html') || file.endsWith('.component.scss')) {
-        const tsFile = file.replace(/\.(html|scss)$/, '.ts');
-        const mod = server.moduleGraph.getModuleById(tsFile);
-        if (mod) {
-          server.moduleGraph.invalidateModule(mod);
-          return [mod];
+      if (/\.(html|scss|css|sass|less)$/.test(file)) {
+        const tsFile = file.replace(/\.(html|scss|css|sass|less)$/, '.ts');
+        const modSet = server.moduleGraph.getModulesByFile(tsFile);
+        if (modSet && modSet.size > 0) {
+          const mods = Array.from(modSet);
+          mods.forEach(m => server.moduleGraph.invalidateModule(m));
+          return mods;
         }
       }
     },
 
     transform(code, id) {
-      if (!id.endsWith('.ts') || id.endsWith('.d.ts')) return null;
+      const qIdx = id.indexOf('?');
+      const cleanId = qIdx === -1 ? id : id.slice(0, qIdx);
+      const query = qIdx === -1 ? '' : id.slice(qIdx + 1);
+      if (query.includes('raw') || query.includes('url')) return null;
+      if (!cleanId.endsWith('.ts') || cleanId.endsWith('.d.ts')) return null;
 
-      const transformed = transformComponentClass(code, id);
+      const transformed = transformComponentClass(code, cleanId);
       if (!transformed.isComponent && !transformed.hasInjectable) return null;
 
       if (!transformed.isComponent) {
@@ -91,24 +102,25 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
       const { meta, className } = transformed;
       if (!meta.selector || !meta.templateUrl) return null;
 
-      const htmlPath = path.resolve(path.dirname(id), meta.templateUrl);
+      const htmlPath = path.resolve(path.dirname(cleanId), meta.templateUrl);
+      const normHtml = normalizeAssetKey(htmlPath);
       this.addWatchFile(htmlPath);
-      if (!assetToComponent.has(htmlPath)) assetToComponent.set(htmlPath, new Set());
-      assetToComponent.get(htmlPath)!.add(id);
+      if (!assetToComponent.has(normHtml)) assetToComponent.set(normHtml, new Set());
+      assetToComponent.get(normHtml)!.add(cleanId);
 
       if (meta.styleUrl) {
-        const stylePath = path.resolve(path.dirname(id), meta.styleUrl);
+        const stylePath = path.resolve(path.dirname(cleanId), meta.styleUrl);
+        const normStyle = normalizeAssetKey(stylePath);
         this.addWatchFile(stylePath);
-        if (!assetToComponent.has(stylePath)) assetToComponent.set(stylePath, new Set());
-        assetToComponent.get(stylePath)!.add(id);
+        if (!assetToComponent.has(normStyle)) assetToComponent.set(normStyle, new Set());
+        assetToComponent.get(normStyle)!.add(cleanId);
       }
 
       const htmlContent = fs.readFileSync(htmlPath, 'utf-8');
-
       const registry = getRegistry();
 
       if (enableTypecheck) {
-        const typeErrors = typeCheckTemplate(id, code, className, htmlContent, registry.routes);
+        const typeErrors = typeCheckTemplate(cleanId, code, className, htmlContent, registry.routes);
         if (typeErrors.length > 0) {
           this.error(typeErrors.join('\n'));
         }
@@ -140,10 +152,13 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
           this._nodes = {};
           if (__styles) {
             if (__sheet && 'adoptedStyleSheets' in this.__root) {
-              const existing = Array.from(this.__root.adoptedStyleSheets || []);
+              const existing = Array.from(this.__root.adoptedStyleSheets || []).filter(s => s !== this.__componentSheet);
               if (!existing.includes(__sheet)) {
                 this.__root.adoptedStyleSheets = [...existing, __sheet];
+              } else {
+                this.__root.adoptedStyleSheets = existing;
               }
+              this.__componentSheet = __sheet;
             } else {
               const styleEl = document.createElement('style');
               styleEl.textContent = __styles;
@@ -162,13 +177,17 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
         ${className}.prototype.__mount = __mountFn;
         ${className}.prototype.__update = __updateFn;
 
+        export const __yaffaHmr = { mount: __mountFn, update: __updateFn };
+
         if (!customElements.get(${selectorLiteral})) {
           customElements.define(${selectorLiteral}, ${className});
         }
 
         if (import.meta.hot) {
-          import.meta.hot.accept(() => {
-            __hmrUpdate(${selectorLiteral}, __mountFn, __updateFn);
+          import.meta.hot.accept((newMod) => {
+            if (newMod?.__yaffaHmr) {
+              __hmrUpdate(${selectorLiteral}, newMod.__yaffaHmr.mount, newMod.__yaffaHmr.update);
+            }
           });
         }
       `;

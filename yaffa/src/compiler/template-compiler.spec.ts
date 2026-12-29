@@ -107,7 +107,8 @@ describe('compileTemplate & typeCheckTemplate', () => {
     expect(deferred.mountCode).toContain('this.__setupDefer(');
     expect(deferred.mountCode).toContain('"viewport"');
 
-    const fineGrained = compileTemplate('<span>{{ count() }}</span>');
-    expect(fineGrained.mountCode).toContain('this.__bindEffect(');
+    const signalText = compileTemplate('<span>{{ count() }}</span>');
+    expect(signalText.updateCode).toContain('ctx.count()');
+    expect(signalText.mountCode).not.toContain('this.__bindEffect(');
   });
 });

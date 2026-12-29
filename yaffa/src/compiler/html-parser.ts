@@ -11,21 +11,110 @@ const ENTITY_MAP: Record<string, string> = {
   gt: '>',
   quot: '"',
   apos: "'",
-  nbsp: '\u00A0'
+  nbsp: '\u00A0',
+  copy: '\u00A9',
+  reg: '\u00AE',
+  trade: '\u2122',
+  mdash: '\u2014',
+  ndash: '\u2013',
+  hellip: '\u2026',
+  times: '\u00D7',
+  bull: '\u2022'
 };
 
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity: string) => {
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-fA-F]+|#X[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity: string) => {
     if (entity.startsWith('#x') || entity.startsWith('#X')) {
       const code = parseInt(entity.slice(2), 16);
-      return Number.isNaN(code) ? match : String.fromCodePoint(code);
+      return Number.isNaN(code) || code < 0 || code > 0x10ffff ? match : String.fromCodePoint(code);
     }
     if (entity.startsWith('#')) {
       const code = parseInt(entity.slice(1), 10);
-      return Number.isNaN(code) ? match : String.fromCodePoint(code);
+      return Number.isNaN(code) || code < 0 || code > 0x10ffff ? match : String.fromCodePoint(code);
     }
-    return ENTITY_MAP[entity] ?? match;
+    return Object.prototype.hasOwnProperty.call(ENTITY_MAP, entity) ? ENTITY_MAP[entity] : match;
   });
+}
+
+/**
+ * Given `openIdx` pointing at `{{`, returns the index of the matching closing `}}`
+ * while properly skipping quotes, escaped backslashes, nested `{}` braces, and template literals.
+ * Returns `-1` if no matching `}}` is found.
+ */
+export function findInterpolationEnd(src: string, openIdx: number): number {
+  const len = src.length;
+  let i = openIdx + 2;
+  let braceDepth = 0;
+  let quote: string | null = null;
+  let escaped = false;
+
+  while (i < len) {
+    const ch = src[i];
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+        i++;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        i++;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+        i++;
+        continue;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      escaped = false;
+      i++;
+      continue;
+    }
+    if (ch === '{') {
+      braceDepth++;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      if (braceDepth > 0) {
+        braceDepth--;
+        i++;
+        continue;
+      }
+      if (src[i + 1] === '}') {
+        return i;
+      }
+    }
+    i++;
+  }
+  return -1;
+}
+
+function decodeTextOutsideInterpolations(rawText: string): string {
+  if (!rawText.includes('{{')) return decodeEntities(rawText);
+  let out = '';
+  let i = 0;
+  while (i < rawText.length) {
+    const open = rawText.indexOf('{{', i);
+    if (open === -1) {
+      out += decodeEntities(rawText.slice(i));
+      break;
+    }
+    out += decodeEntities(rawText.slice(i, open));
+    const close = findInterpolationEnd(rawText, open);
+    if (close === -1) {
+      out += rawText.slice(open);
+      break;
+    }
+    out += rawText.slice(open, close + 2);
+    i = close + 2;
+  }
+  return out;
 }
 
 function buildLineOffsets(src: string): number[] {
@@ -53,26 +142,9 @@ function findNextTagStart(src: string, start: number): number {
   let i = start;
   while (i < len) {
     if (src[i] === '{' && src[i + 1] === '{') {
-      i += 2;
-      let quote: string | null = null;
-      while (i < len) {
-        const ch = src[i];
-        if (quote) {
-          if (ch === quote && src[i - 1] !== '\\') quote = null;
-          i++;
-          continue;
-        }
-        if (ch === '"' || ch === "'" || ch === '`') {
-          quote = ch;
-          i++;
-          continue;
-        }
-        if (ch === '}' && src[i + 1] === '}') {
-          i += 2;
-          break;
-        }
-        i++;
-      }
+      const close = findInterpolationEnd(src, i);
+      if (close === -1) return len;
+      i = close + 2;
       continue;
     }
     if (src[i] === '<') return i;
@@ -81,12 +153,20 @@ function findNextTagStart(src: string, start: number): number {
   return len;
 }
 
+function isInSvgContext(stack: ParsedElement[]): boolean {
+  for (let s = stack.length - 1; s >= 1; s--) {
+    const lower = stack[s].tagName.toLowerCase();
+    if (lower === 'foreignobject') return false;
+    if (lower === 'svg') return true;
+  }
+  return false;
+}
+
 /**
  * Parses a Yaffa component HTML template into a lightweight AST with 1-based line and column locations.
  */
 export function parseTemplateHTML(html: string): ParsedNode[] {
-  const cleaned = html.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
-  const lineOffsets = buildLineOffsets(cleaned);
+  const lineOffsets = buildLineOffsets(html);
   const root: ParsedElement = {
     type: 'element',
     tagName: 'root',
@@ -96,25 +176,33 @@ export function parseTemplateHTML(html: string): ParsedNode[] {
   const stack: ParsedElement[] = [root];
 
   let i = 0;
-  const len = cleaned.length;
+  const len = html.length;
 
   while (i < len) {
-    if (cleaned[i] !== '<') {
-      const end = findNextTagStart(cleaned, i);
-      const rawText = cleaned.slice(i, end);
+    if (html[i] !== '<') {
+      const end = findNextTagStart(html, i);
+      const rawText = html.slice(i, end);
       if (rawText.trim()) {
         const loc = getLineCol(lineOffsets, i);
-        const text = rawText.includes('{{') ? rawText : decodeEntities(rawText);
+        const text = decodeTextOutsideInterpolations(rawText);
         stack[stack.length - 1].children.push({ type: 'text', text, ...loc });
       }
       i = end;
       continue;
     }
 
-    if (cleaned[i + 1] === '/') {
-      const closeEnd = cleaned.indexOf('>', i + 2);
+    // HTML comments outside tags/interpolations
+    if (html.startsWith('<!--', i)) {
+      const commentEnd = html.indexOf('-->', i + 4);
+      if (commentEnd === -1) break;
+      i = commentEnd + 3;
+      continue;
+    }
+
+    if (html[i + 1] === '/') {
+      const closeEnd = html.indexOf('>', i + 2);
       if (closeEnd === -1) break;
-      const closeName = cleaned.slice(i + 2, closeEnd).trim().toLowerCase();
+      const closeName = html.slice(i + 2, closeEnd).trim().toLowerCase();
       for (let s = stack.length - 1; s >= 1; s--) {
         if (stack[s].tagName.toLowerCase() === closeName) {
           stack.length = s;
@@ -125,70 +213,80 @@ export function parseTemplateHTML(html: string): ParsedNode[] {
       continue;
     }
 
-    const tagStart = i;
-    let j = i + 1;
-    while (j < len && /[a-zA-Z0-9-]/.test(cleaned[j])) j++;
-    const rawTagName = cleaned.slice(i + 1, j);
-    const inSvg = stack.some(el => el.tagName.toLowerCase() === 'svg');
-    const tagName = inSvg ? rawTagName : rawTagName.toLowerCase();
-
-    if (!tagName) {
+    // Tag names must begin with an ASCII letter (handles text like "Save <50%")
+    if (i + 1 >= len || !/[a-zA-Z]/.test(html[i + 1])) {
       const loc = getLineCol(lineOffsets, i);
       stack[stack.length - 1].children.push({ type: 'text', text: '<', ...loc });
       i++;
       continue;
     }
 
+    const tagStart = i;
+    let j = i + 1;
+    while (j < len && /[a-zA-Z0-9-]/.test(html[j])) j++;
+    const rawTagName = html.slice(i + 1, j);
+    const inSvg = isInSvgContext(stack);
+    const tagName = inSvg ? rawTagName : rawTagName.toLowerCase();
+
     const attrs = new Map<string, string>();
     let isSelfClosing = false;
 
     while (j < len) {
-      while (j < len && /\s/.test(cleaned[j])) j++;
+      while (j < len && /\s/.test(html[j])) j++;
       if (j >= len) break;
 
-      if (cleaned[j] === '>') {
+      if (html[j] === '>') {
         j++;
         break;
       }
-      if (cleaned[j] === '/' && cleaned[j + 1] === '>') {
+      if (html[j] === '/' && html[j + 1] === '>') {
         isSelfClosing = true;
         j += 2;
         break;
       }
-      if (cleaned[j] === '/') {
+      if (html[j] === '/') {
         j++;
         continue;
       }
 
       const nameStart = j;
-      while (j < len && !/[\s=/>]/.test(cleaned[j])) j++;
-      const attrName = cleaned.slice(nameStart, j);
+      while (j < len && !/[\s=/>]/.test(html[j])) j++;
+      const attrName = html.slice(nameStart, j);
 
       if (!attrName) {
         j++;
         continue;
       }
 
-      while (j < len && /\s/.test(cleaned[j])) j++;
+      while (j < len && /\s/.test(html[j])) j++;
       let attrVal = '';
 
-      if (cleaned[j] === '=') {
+      if (html[j] === '=') {
         j++;
-        while (j < len && /\s/.test(cleaned[j])) j++;
-        if (cleaned[j] === '"' || cleaned[j] === "'") {
-          const quote = cleaned[j++];
+        while (j < len && /\s/.test(html[j])) j++;
+        if (html[j] === '"' || html[j] === "'") {
+          const quote = html[j++];
           const valStart = j;
-          while (j < len && cleaned[j] !== quote) j++;
-          attrVal = cleaned.slice(valStart, j);
+          while (j < len && html[j] !== quote) j++;
+          attrVal = html.slice(valStart, j);
           if (j < len) j++;
         } else {
           const valStart = j;
-          while (j < len && !/[\s>]/.test(cleaned[j])) j++;
-          attrVal = cleaned.slice(valStart, j);
+          while (j < len && !/[\s>]/.test(html[j])) {
+            if (html[j] === '/' && html[j + 1] === '>') break;
+            j++;
+          }
+          attrVal = html.slice(valStart, j);
         }
       }
 
-      attrs.set(attrName, attrVal);
+      const isDynamicAttr =
+        attrName.startsWith('*') ||
+        attrName.startsWith('[') ||
+        attrName.startsWith('@') ||
+        attrName.startsWith('use:') ||
+        attrName.startsWith('#');
+      attrs.set(attrName, isDynamicAttr ? attrVal : decodeEntities(attrVal));
     }
 
     const loc = getLineCol(lineOffsets, tagStart);
