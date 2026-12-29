@@ -66,3 +66,28 @@ describe('TaskListComponent', () => {
 - `fixture.whenStable()` — Awaits microtask and macrotask update flushes
 - `fixture.query(selector)` / `fixture.queryAll(selector)` — Queries inside `shadowRoot`
 - `fixture.destroy()` — Removes the element from `document.body`
+
+
+## Mocking HTTP & WebSockets (`HttpTestingController` & `WsTestingController`)
+
+```ts
+import { HttpTestingController, WsTestingController } from '@leroidespoissons/yaffa/testing';
+import { HttpClient } from '@leroidespoissons/yaffa/http';
+import { WebSocketClient } from '@leroidespoissons/yaffa/ws';
+
+const httpCtrl = new HttpTestingController().install();
+const http = new HttpClient();
+const promise = http.get('/api/users');
+httpCtrl.expectOne('/api/users').flush([{ id: 1 }]);
+await promise;
+httpCtrl.verify();
+httpCtrl.restore();
+
+const wsCtrl = new WsTestingController();
+const ws = new WebSocketClient();
+ws.connect('wss://test.local/ws', { WebSocketImpl: wsCtrl.WebSocketImpl });
+wsCtrl.open();
+ws.send('chat:message', { text: 'hi' });
+expect(wsCtrl.expectSent('chat:message').payload).toEqual({ text: 'hi' });
+wsCtrl.emitServer('chat:message', { text: 'hello back' });
+```

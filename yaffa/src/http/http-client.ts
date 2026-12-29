@@ -541,6 +541,17 @@ export class HttpClient {
     }
 
     const startedAt = Date.now();
+    if (config.onUploadProgress && serializedBody !== undefined) {
+      const total =
+        typeof serializedBody === 'string'
+          ? serializedBody.length
+          : serializedBody instanceof Blob
+            ? serializedBody.size
+            : serializedBody instanceof ArrayBuffer
+              ? serializedBody.byteLength
+              : 0;
+      config.onUploadProgress({ loaded: 0, total, percent: 0 });
+    }
     try {
       let response = await fetch(fullUrl, {
         method: config.method,
@@ -548,6 +559,18 @@ export class HttpClient {
         body: serializedBody,
         signal: controller.signal
       });
+
+      if (config.onUploadProgress && serializedBody !== undefined) {
+        const total =
+          typeof serializedBody === 'string'
+            ? serializedBody.length
+            : serializedBody instanceof Blob
+              ? serializedBody.size
+              : serializedBody instanceof ArrayBuffer
+                ? serializedBody.byteLength
+                : 0;
+        config.onUploadProgress({ loaded: total, total, percent: 100 });
+      }
 
       for (const interceptor of this.responseInterceptors) {
         response = await interceptor(response);
@@ -568,7 +591,29 @@ export class HttpClient {
 
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
       const isJson = contentType.includes('application/json') || contentType.includes('+json');
-      const rawText = await response.text();
+      let rawText: string;
+      if (config.onDownloadProgress && response.body && typeof response.body.getReader === 'function') {
+        const total = Number(response.headers.get('content-length') || 0);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let loaded = 0;
+        let text = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          loaded += value.byteLength;
+          text += decoder.decode(value, { stream: true });
+          const percent = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+          config.onDownloadProgress({ loaded, total, percent });
+        }
+        text += decoder.decode();
+        if (total === 0) {
+          config.onDownloadProgress({ loaded, total: loaded, percent: 100 });
+        }
+        rawText = text;
+      } else {
+        rawText = await response.text();
+      }
       let data: unknown;
       if (isJson) {
         if (!rawText.trim()) {

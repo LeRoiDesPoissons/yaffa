@@ -5,7 +5,7 @@ import type { HttpClient } from './http-client';
 import { HttpClient as HttpClientImpl } from './http-client';
 import type { HttpMiddleware } from './middleware';
 import type { ApiSchemaValidationMode, OpenApiDocument } from './schema/openapi-schema';
-import type { CacheKey, HttpRequestConfig, HttpRequestOptions } from './types';
+import type { CacheKey, HttpRequestConfig, HttpRequestOptions, ResponseInterceptor } from './types';
 
 /**
  * Module-augmentation interface populated by `yaffa api:sync <openapi.json>`.
@@ -47,8 +47,10 @@ export type HttpModuleConfig = {
   headers?: Record<string, string>;
   /** Validation mode when `schema` or `schemaUrl` is provided (defaults to `'strict'`). */
   schemaMode?: ApiSchemaValidationMode;
-  /** Global request middlewares (e.g. `[bearerAuth(...), loggingMiddleware]`). */
+  /** Global request middlewares (e.g. `[bearerAuth(...), xsrfMiddleware()]`). */
   middlewares?: HttpMiddleware<any, any>[];
+  /** Global response middlewares (e.g. `[refreshAuthInterceptor(...)]`). */
+  responseMiddlewares?: ResponseInterceptor[];
 } & OpenApiSchemaSource;
 
 export interface HttpFeatureConfig<Prefix extends string = string> {
@@ -188,6 +190,11 @@ export class HttpModule {
             if (config.middlewares) {
               for (const mw of config.middlewares) {
                 client.addRequestInterceptor(mw);
+              }
+            }
+            if (config.responseMiddlewares) {
+              for (const rmw of config.responseMiddlewares) {
+                client.addResponseInterceptor(rmw);
               }
             }
             if (config.schema) {

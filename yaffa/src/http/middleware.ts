@@ -107,3 +107,72 @@ export function apiKeyAuth(
     };
   };
 }
+
+
+/**
+ * XSRF / CSRF cookie protection middleware (Angular-style).
+ * Reads `cookieName` (default `'XSRF-TOKEN'`) from `document.cookie` and attaches it
+ * as `headerName` (default `'X-XSRF-TOKEN'`) on mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`).
+ */
+export function xsrfMiddleware(
+  options: { cookieName?: string; headerName?: string } = {}
+): HttpMiddleware {
+  const cookieName = options.cookieName ?? 'XSRF-TOKEN';
+  const headerName = options.headerName ?? 'X-XSRF-TOKEN';
+  const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+  return config => {
+    if (safeMethods.has(config.method.toUpperCase())) return config;
+    if (typeof document === 'undefined' || !document.cookie) return config;
+
+    const prefix = `${cookieName}=`;
+    const match = document.cookie
+      .split(';')
+      .map(c => c.trim())
+      .find(c => c.startsWith(prefix));
+    if (!match) return config;
+
+    const token = decodeURIComponent(match.slice(prefix.length));
+    return {
+      ...config,
+      headers: {
+        ...config.headers,
+        [headerName]: token,
+      },
+    };
+  };
+}
+
+/**
+ * Creates a deduplicated 401 token-refresh response interceptor.
+ * When any response returns `401`, invokes `refreshToken()` once (deduplicating concurrent 401s)
+ * and replays the original request with the new `Authorization: Bearer <token>` header.
+ */
+export function refreshAuthInterceptor(options: {
+  refreshToken: () => Promise<string | null | undefined>;
+  headerName?: string;
+  tokenPrefix?: string;
+}): (response: Response) => Promise<Response> {
+  const headerName = options.headerName ?? 'Authorization';
+  const tokenPrefix = options.tokenPrefix ?? 'Bearer ';
+  let pendingRefresh: Promise<string | null | undefined> | null = null;
+
+  return async (response: Response): Promise<Response> => {
+    if (response.status !== 401 || !response.url) return response;
+
+    if (!pendingRefresh) {
+      pendingRefresh = options.refreshToken().finally(() => {
+        pendingRefresh = null;
+      });
+    }
+
+    const newToken = await pendingRefresh;
+    if (!newToken) return response;
+
+    return fetch(response.url, {
+      headers: {
+        [headerName]: `${tokenPrefix}${newToken}`,
+      },
+    });
+  };
+}

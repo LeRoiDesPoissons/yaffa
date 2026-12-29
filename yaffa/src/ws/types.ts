@@ -3,6 +3,8 @@ export type WebSocketStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 
 export interface WsEnvelope<T = unknown> {
   type: string;
   payload: T;
+  /** Optional correlation ID used by `WebSocketClient.request()` RPC calls. */
+  id?: string;
 }
 
 export interface WebSocketLike {
@@ -31,6 +33,11 @@ export interface WebSocketConnectOptions {
   deserialize?: (raw: string) => WsEnvelope | null;
   /** Optional WebSocket constructor override (useful in Node or unit tests). */
   WebSocketImpl?: WebSocketConstructorLike;
+  /**
+   * Optional handshake auth callback invoked automatically on every `open` (including reconnects)
+   * before queued messages and room re-joins are flushed.
+   */
+  handshakeAuth?: () => { event?: string; payload: unknown } | null | undefined;
 }
 
 declare global {

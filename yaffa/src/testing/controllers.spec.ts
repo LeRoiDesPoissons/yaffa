@@ -1,0 +1,96 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { clearDevToolsHistory, getDevToolsRequests } from '../core/devtools/history';
+import { HttpClient, refreshAuthInterceptor, xsrfMiddleware } from '../http';
+import { WebSocketClient } from '../ws';
+import { HttpTestingController } from './http-testing-controller';
+import { WsTestingController } from './ws-testing-controller';
+
+describe('HttpTestingController, WsTestingController, XSRF, 401 refresh, WS RPC & rooms', () => {
+  const httpCtrl = new HttpTestingController();
+
+  afterEach(() => {
+    httpCtrl.restore();
+    clearDevToolsHistory();
+  });
+
+  it('supports HttpTestingController, xsrfMiddleware, refreshAuthInterceptor, and progress callbacks', async () => {
+    httpCtrl.install();
+    document.cookie = 'XSRF-TOKEN=secret-csrf-123';
+
+    let refreshCount = 0;
+    const http = new HttpClient();
+    http.addRequestInterceptor(xsrfMiddleware());
+    http.addResponseInterceptor(
+      refreshAuthInterceptor({
+        refreshToken: async () => {
+          refreshCount++;
+          return 'fresh-token';
+        },
+      })
+    );
+
+    const uploadEvents: number[] = [];
+    const postPromise = http.post<{ ok: boolean }>(
+      '/api/items',
+      { name: 'Book' },
+      { onUploadProgress: e => uploadEvents.push(e.percent) }
+    );
+
+    // Wait a microtask for async request interceptor to enqueue fetch
+    await Promise.resolve();
+    const req1 = httpCtrl.expectOne('/api/items');
+    expect(req1.headers['X-XSRF-TOKEN']).toBe('secret-csrf-123');
+    req1.error(401, { error: 'expired' });
+
+    // Wait for refreshAuthInterceptor to replay the request
+    await new Promise(r => setTimeout(r, 10));
+    const replayed = httpCtrl.expectOne('/api/items');
+    expect(replayed.headers['Authorization']).toBe('Bearer fresh-token');
+    replayed.flush({ ok: true });
+
+    const result = await postPromise;
+    expect(result).toEqual({ ok: true });
+    expect(refreshCount).toBe(1);
+    expect(uploadEvents).toContain(100);
+    httpCtrl.verify();
+  });
+
+  it('supports WsTestingController, handshakeAuth, RPC request(), room auto-resubscribe, and DevTools logging', async () => {
+    const wsCtrl = new WsTestingController();
+    const ws = new WebSocketClient();
+
+    ws.connect('wss://test.local/ws', {
+      WebSocketImpl: wsCtrl.WebSocketImpl,
+      reconnectDelayMs: 10,
+      handshakeAuth: () => ({ event: 'auth:init', payload: { token: 'jwt-1' } }),
+    });
+
+    wsCtrl.open();
+    // Handshake auth frame sent automatically on open
+    expect(wsCtrl.expectSent('auth:init').payload).toEqual({ token: 'jwt-1' });
+
+    // Join room & verify room:join sent
+    ws.join('room:42');
+    expect(wsCtrl.expectSent('room:join').payload).toEqual({ room: 'room:42' });
+
+    // RPC request/response with correlation id
+    const rpcPromise = ws.request<{ sum: number }>('math:add', { a: 2, b: 3 });
+    const rpcSent = wsCtrl.expectSent('math:add');
+    expect(rpcSent.id).toBeTruthy();
+
+    wsCtrl.emitServer('math:add', { sum: 5 }, rpcSent.id);
+    expect(await rpcPromise).toEqual({ sum: 5 });
+
+    // DevTools logged WS frames
+    const wsLogs = getDevToolsRequests().filter(r => r.kind === 'ws');
+    expect(wsLogs.length).toBeGreaterThanOrEqual(2);
+
+    // Simulate disconnect -> reconnect -> auto-resubscribe room:42
+    wsCtrl.close();
+    await new Promise(r => setTimeout(r, 30));
+    wsCtrl.open();
+    expect(wsCtrl.getSent('room:join').length).toBe(2);
+
+    ws.disconnect();
+  });
+});

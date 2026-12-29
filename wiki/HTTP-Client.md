@@ -124,3 +124,33 @@ export class UsersService {
   }
 }
 ```
+
+
+## Middlewares, Auth Helpers, XSRF, 401 Refresh & Progress
+
+```ts
+import {
+  HttpModule,
+  pipeMiddlewares,
+  bearerAuth,
+  apiKeyAuth,
+  xsrfMiddleware,
+  refreshAuthInterceptor,
+} from '@leroidespoissons/yaffa/http';
+
+HttpModule.forRoot({
+  baseUrl: '/api',
+  schemaUrl: '/api/openapi.json', // mutually exclusive with `schema`
+  middlewares: pipeMiddlewares(
+    bearerAuth(() => auth.getToken()),
+    xsrfMiddleware() // reads XSRF-TOKEN cookie -> X-XSRF-TOKEN header
+  ),
+  responseMiddlewares: [
+    refreshAuthInterceptor({
+      refreshToken: () => auth.refreshAccessToken(),
+    }),
+  ],
+});
+```
+
+Feature modules can register a pre-scoped client with extra middlewares via `HttpModule.forFeature({ path: '/users', token: USERS_HTTP, middlewares: [apiKeyAuth('key')] })`, and individual requests support `onUploadProgress` and `onDownloadProgress` callbacks.

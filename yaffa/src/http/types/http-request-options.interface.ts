@@ -47,4 +47,12 @@ export interface HttpRequestOptions {
    * @example `{ count: 2, delayMs: 250, backoffFactor: 2 }`
    */
   retry?: number | RetryConfig;
+  /**
+   * Optional callback invoked with upload progress (loaded / total bytes).
+   */
+  onUploadProgress?: (event: { loaded: number; total: number; percent: number }) => void;
+  /**
+   * Optional callback invoked with download progress as response chunks arrive.
+   */
+  onDownloadProgress?: (event: { loaded: number; total: number; percent: number }) => void;
 }

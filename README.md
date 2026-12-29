@@ -91,8 +91,8 @@ Sub-package	Purpose
   - Selective modules (`components`, `state`, `requests`, `routes`, `di`, `profiler`) and backward/forward time-travel history
 
 #### @leroidespoissons/yaffa/testing
-  - `TestHarness` and `ComponentFixture` for mounting components, mocking providers,
-  - flushing microtasks (`whenStable()`), and querying Shadow DOM in Vitest.
+  - `TestHarness` and `ComponentFixture` for mounting components, mocking providers, flushing microtasks (`whenStable()`), and querying Shadow DOM in Vitest
+  - `HttpTestingController` (`expectOne().flush()` / `.error()` / `verify()`) and `WsTestingController` (`open()`, `emitServer()`, `expectSent()`)
 #### Yaffa CLI & IDE Support
   - `yaffa new`, `yaffa dev`, `yaffa build`, `yaffa test`, `yaffa check [--watch]`, `yaffa doctor`, `yaffa routes`, `yaffa setup-ide`
   - `yaffa g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)

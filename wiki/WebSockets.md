@@ -60,3 +60,12 @@ export class ChatService {
   }
 }
 ```
+
+
+## RPC (`request()`), Handshake Auth, Rooms & DevTools Logging
+
+- **RPC Request/Response**: `const res = await ws.request('math:add', { a: 2, b: 3 }, { timeoutMs: 5000 })` attaches a correlation `id` and resolves when the server replies with the matching `id`.
+- **Handshake Auth**: Pass `handshakeAuth: () => ({ event: 'auth', payload: { token } })` to `connect()` or `WebSocketModule.forRoot()` to send an auth frame automatically on every `open` and reconnect.
+- **Rooms / Auto-Resubscribe**: `ws.join('room:42')` / `ws.leave('room:42')` remembers active rooms and automatically re-joins them after a reconnect.
+- **Feature Modules & Middlewares**: Use `WebSocketModule.forFeature({ channel: 'chat:', token: CHAT_WS, middlewares: [wsBearerAuth(...), wsApiKeyAuth(...)] })` or `ws.scope('chat:').use(...)`.
+- **DevTools**: Outbound `SEND`/`RPC` and inbound `RECV` frames are automatically logged in the DevTools **Requests** tab and timeline.

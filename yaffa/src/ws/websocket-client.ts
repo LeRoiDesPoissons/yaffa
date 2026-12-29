@@ -1,4 +1,5 @@
 import { Injectable, ref } from '../core';
+import { recordDevToolsRequest } from '../core/devtools/history';
 import { ScopedWebSocketClient } from './websocket-module';
 import type {
   RegisteredWsEvent,
@@ -36,6 +37,12 @@ export class WebSocketClient {
   private retryCount = 0;
   private manuallyClosed = false;
   private validatorHook: WsValidatorHook | null = null;
+  private activeRooms = new Set<string>();
+  private nextRpcId = 1;
+  private pendingRpc = new Map<
+    string,
+    { resolve: (val: any) => void; reject: (err: unknown) => void; timer: ReturnType<typeof setTimeout> }
+  >();
 
   /** Registers an optional runtime schema validator hook (used by `@leroidespoissons/yaffa/http` API schema integration). */
   public setSchemaValidator(hook: WsValidatorHook | null): void {
@@ -77,11 +84,71 @@ export class WebSocketClient {
       this.options.serialize ?? ((type: string, data: unknown) => JSON.stringify({ type, payload: data }));
     const frame = serialize(event, payload);
 
+    recordDevToolsRequest({
+      kind: 'ws',
+      method: 'SEND',
+      url: `${this.url} [${event}]`,
+      payload,
+    });
+
     if (this.socket && this.socket.readyState === WS_OPEN) {
       this.socket.send(frame);
     } else {
       this.queue.push(frame);
     }
+  }
+
+  /**
+   * Sends a request/response RPC message with a correlation `id` and resolves when the server
+   * replies with a matching `id` envelope (or rejects after `timeoutMs`, default `10_000`).
+   */
+  public request<TRes = unknown, E extends RegisteredWsEvent = RegisteredWsEvent>(
+    event: E,
+    payload: WsSendPayload<E>,
+    options: { timeoutMs?: number } = {}
+  ): Promise<TRes> {
+    this.validatorHook?.('send', event, payload);
+    const id = `rpc_${this.nextRpcId++}`;
+    const timeoutMs = options.timeoutMs ?? 10_000;
+    const frame = JSON.stringify({ type: event, payload, id });
+
+    recordDevToolsRequest({
+      kind: 'ws',
+      method: 'RPC',
+      url: `${this.url} [${event}]`,
+      payload,
+    });
+
+    return new Promise<TRes>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingRpc.delete(id);
+        reject(new Error(`[yaffa/ws] RPC request "${event}" timed out after ${timeoutMs}ms.`));
+      }, timeoutMs);
+
+      this.pendingRpc.set(id, { resolve, reject, timer });
+
+      if (this.socket && this.socket.readyState === WS_OPEN) {
+        this.socket.send(frame);
+      } else {
+        this.queue.push(frame);
+      }
+    });
+  }
+
+  /**
+   * Joins a room/channel and remembers it so it is automatically re-joined after reconnects.
+   */
+  public join(room: string): void {
+    this.activeRooms.add(room);
+    this.send('room:join' as RegisteredWsEvent, { room } as WsSendPayload<RegisteredWsEvent>);
+  }
+
+  /**
+   * Leaves a room/channel and removes it from automatic reconnect re-joins.
+   */
+  public leave(room: string): void {
+    this.activeRooms.delete(room);
+    this.send('room:leave' as RegisteredWsEvent, { room } as WsSendPayload<RegisteredWsEvent>);
   }
 
   /** Subscribes to a typed inbound event; returns an unsubscribe function. */
@@ -155,9 +222,28 @@ export class WebSocketClient {
 
     ws.addEventListener('open', () => {
       if (this.socket !== ws) return;
+      const wasReconnect = this.retryCount > 0;
       this.retryCount = 0;
       this.lastError.set(null);
       this.status.set('open');
+
+      // Send handshake auth frame first on every open/reconnect
+      const authFrame = this.options.handshakeAuth?.();
+      if (authFrame) {
+        const serialize =
+          this.options.serialize ?? ((type: string, data: unknown) => JSON.stringify({ type, payload: data }));
+        ws.send(serialize(authFrame.event ?? 'auth', authFrame.payload));
+      }
+
+      // Auto-resubscribe active rooms on reconnect
+      if (wasReconnect && this.activeRooms.size > 0) {
+        const serialize =
+          this.options.serialize ?? ((type: string, data: unknown) => JSON.stringify({ type, payload: data }));
+        for (const room of this.activeRooms) {
+          ws.send(serialize('room:join', { room }));
+        }
+      }
+
       this.flushQueue();
       this.startHeartbeat();
     });
@@ -173,7 +259,7 @@ export class WebSocketClient {
           try {
             const parsed = JSON.parse(text) as Partial<WsEnvelope>;
             if (parsed && typeof parsed.type === 'string') {
-              return { type: parsed.type, payload: parsed.payload };
+              return { type: parsed.type, payload: parsed.payload, id: parsed.id };
             }
             return null;
           } catch {
@@ -183,6 +269,22 @@ export class WebSocketClient {
 
       const envelope = deserialize(raw);
       if (!envelope) return;
+
+      recordDevToolsRequest({
+        kind: 'ws',
+        method: 'RECV',
+        url: `${this.url} [${envelope.type}]`,
+        response: envelope.payload,
+      });
+
+      if (envelope.id && this.pendingRpc.has(envelope.id)) {
+        const pending = this.pendingRpc.get(envelope.id)!;
+        clearTimeout(pending.timer);
+        this.pendingRpc.delete(envelope.id);
+        pending.resolve(envelope.payload);
+        return;
+      }
+
       this.validatorHook?.('receive', envelope.type, envelope.payload);
       const handlers = this.listeners.get(envelope.type);
       if (handlers) {
