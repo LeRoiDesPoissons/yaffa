@@ -1,5 +1,7 @@
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
+const openModalStack: YaffaModalElement[] = [];
+
 /**
  * Built-in `<modal-dialog>` portal element that renders modal content in `document.body`
  * so it escapes Shadow DOM and `overflow: hidden` containers.
@@ -19,11 +21,16 @@ export class YaffaModalElement extends SafeHTMLElement {
   }
 
   private _open = false;
-  private _title = '';
+  private _title: string | null = null;
   private _closeOnBackdrop = true;
   private portalRoot: HTMLDivElement | null = null;
+  private titleEl: HTMLSpanElement | null = null;
+  private bodyEl: HTMLDivElement | null = null;
+  private childObserver: MutationObserver | null = null;
+
   private onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && this._open) {
+    if (e.key === 'Escape' && this._open && openModalStack[openModalStack.length - 1] === this) {
+      e.stopPropagation();
       this.close();
     }
   };
@@ -49,12 +56,14 @@ export class YaffaModalElement extends SafeHTMLElement {
   }
 
   public get modalTitle(): string {
-    return this._title || this.getAttribute('title') || '';
+    return this._title ?? this.getAttribute('title') ?? '';
   }
 
   public set modalTitle(val: string) {
     this._title = val ?? '';
-    this.syncPortal();
+    if (this.titleEl) {
+      this.titleEl.textContent = this.modalTitle;
+    }
   }
 
   public attributeChangedCallback(name: string, _oldVal: string | null, newVal: string | null): void {
@@ -62,7 +71,9 @@ export class YaffaModalElement extends SafeHTMLElement {
       this.open = newVal !== null && newVal !== 'false';
     } else if (name === 'title') {
       this._title = newVal ?? '';
-      this.syncPortal();
+      if (this.titleEl) {
+        this.titleEl.textContent = this.modalTitle;
+      }
     }
   }
 
@@ -85,47 +96,54 @@ export class YaffaModalElement extends SafeHTMLElement {
     if (this.hasAttribute('open')) {
       this._open = this.getAttribute('open') !== 'false';
     }
-    if (typeof document !== 'undefined') {
-      document.addEventListener('keydown', this.onKeyDown);
-    }
     this.syncPortal();
   }
 
   public disconnectedCallback(): void {
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('keydown', this.onKeyDown);
-    }
     this.destroyPortal();
   }
 
   private destroyPortal(): void {
+    const idx = openModalStack.indexOf(this);
+    if (idx !== -1) openModalStack.splice(idx, 1);
+
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('keydown', this.onKeyDown);
+    }
+    this.childObserver?.disconnect();
+    this.childObserver = null;
+
     if (this.portalRoot) {
-      // Move children back to host so re-opening preserves projected DOM
-      const body = this.portalRoot.querySelector('[data-yaffa-modal-body]');
-      if (body) {
-        while (body.firstChild) {
-          this.appendChild(body.firstChild);
+      if (this.bodyEl) {
+        while (this.bodyEl.firstChild) {
+          this.appendChild(this.bodyEl.firstChild);
         }
       }
       this.portalRoot.remove();
       this.portalRoot = null;
+      this.titleEl = null;
+      this.bodyEl = null;
     }
   }
 
   private syncPortal(): void {
     if (typeof document === 'undefined') return;
-    if (!this._open) {
+    if (!this._open || !this.isConnected) {
       this.destroyPortal();
       return;
     }
 
     if (!this.portalRoot) {
+      openModalStack.push(this);
+      const zIndex = 10000 + openModalStack.length - 1;
+      document.addEventListener('keydown', this.onKeyDown);
+
       const backdrop = document.createElement('div');
       backdrop.setAttribute('data-yaffa-modal', '');
       backdrop.setAttribute('role', 'dialog');
       backdrop.setAttribute('aria-modal', 'true');
       backdrop.style.cssText =
-        'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+        `position:fixed;inset:0;z-index:${zIndex};background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;`;
       backdrop.addEventListener('click', e => {
         if (this._closeOnBackdrop && e.target === backdrop) {
           this.close();
@@ -144,6 +162,7 @@ export class YaffaModalElement extends SafeHTMLElement {
       const titleEl = document.createElement('span');
       titleEl.setAttribute('data-yaffa-modal-title', '');
       titleEl.textContent = this.modalTitle;
+      this.titleEl = titleEl;
 
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
@@ -161,14 +180,24 @@ export class YaffaModalElement extends SafeHTMLElement {
       while (this.firstChild) {
         body.appendChild(this.firstChild);
       }
+      this.bodyEl = body;
 
       panel.append(header, body);
       backdrop.appendChild(panel);
       document.body.appendChild(backdrop);
       this.portalRoot = backdrop;
-    } else {
-      const titleEl = this.portalRoot.querySelector('[data-yaffa-modal-title]');
-      if (titleEl) titleEl.textContent = this.modalTitle;
+
+      if (typeof MutationObserver !== 'undefined') {
+        this.childObserver = new MutationObserver(() => {
+          if (!this.bodyEl) return;
+          while (this.firstChild) {
+            this.bodyEl.appendChild(this.firstChild);
+          }
+        });
+        this.childObserver.observe(this, { childList: true });
+      }
+    } else if (this.titleEl) {
+      this.titleEl.textContent = this.modalTitle;
     }
   }
 }

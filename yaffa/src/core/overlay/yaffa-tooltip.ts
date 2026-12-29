@@ -12,23 +12,40 @@ const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : clas
  * ```
  */
 export class YaffaTooltipElement extends SafeHTMLElement {
-  private _text = '';
+  static get observedAttributes() {
+    return ['text'];
+  }
+
+  private _text: string | null = null;
   private tipEl: HTMLDivElement | null = null;
 
   public get text(): string {
-    return this._text || this.getAttribute('text') || '';
+    return this._text ?? this.getAttribute('text') ?? '';
   }
 
   public set text(val: string) {
     this._text = val ?? '';
-    if (this.tipEl) {
+    if (!this.text) {
+      this.onHide();
+    } else if (this.tipEl) {
       this.tipEl.textContent = this.text;
+    }
+  }
+
+  public attributeChangedCallback(name: string, _oldVal: string | null, newVal: string | null): void {
+    if (name === 'text') {
+      this._text = newVal ?? '';
+      if (!this.text) {
+        this.onHide();
+      } else if (this.tipEl) {
+        this.tipEl.textContent = this.text;
+      }
     }
   }
 
   private onShow = () => {
     const content = this.text;
-    if (!content || typeof document === 'undefined') return;
+    if (!content || !this.isConnected || typeof document === 'undefined') return;
     if (!this.tipEl) {
       this.tipEl = document.createElement('div');
       this.tipEl.setAttribute('role', 'tooltip');
@@ -52,7 +69,9 @@ export class YaffaTooltipElement extends SafeHTMLElement {
   };
 
   public connectedCallback(): void {
-    this.style.display = 'inline-block';
+    if (!this.style.display) {
+      this.style.display = 'inline-block';
+    }
     this.addEventListener('mouseenter', this.onShow);
     this.addEventListener('focusin', this.onShow);
     this.addEventListener('mouseleave', this.onHide);

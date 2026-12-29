@@ -3,11 +3,24 @@ import { registerDirective } from './directive-registry';
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function collectFocusable(root: HTMLElement): HTMLElement[] {
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  return candidates.filter(el => {
+    if (el.hasAttribute('hidden')) return false;
+    if (typeof getComputedStyle === 'function') {
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+    }
+    return true;
+  });
+}
+
 /**
  * Built-in `use:clickOutside="handler"` directive.
  * Invokes `handler(event)` when a pointer click occurs outside the host element (Shadow DOM aware via `composedPath()`).
  */
 registerDirective<((event: MouseEvent) => void) | undefined>('clickOutside', (el, initialHandler) => {
+  if (typeof document === 'undefined') return;
   let handler = initialHandler;
   const onDocClick = (event: MouseEvent) => {
     if (typeof handler !== 'function' || !el.isConnected) return;
@@ -30,15 +43,34 @@ registerDirective<((event: MouseEvent) => void) | undefined>('clickOutside', (el
 
 /**
  * Built-in `use:autofocus` directive.
- * Focuses the element on mount when the value is not explicitly `false`.
+ * Focuses the element on mount (or when its bound value transitions to truthy).
  */
-registerDirective<boolean | undefined>('autofocus', (el, value) => {
-  if (value === false) return;
-  queueMicrotask(() => {
-    if (el.isConnected && typeof el.focus === 'function') {
-      el.focus();
+registerDirective<boolean | undefined>('autofocus', (el, initialValue) => {
+  let destroyed = false;
+  let lastActive = false;
+
+  const maybeFocus = (val: boolean | undefined) => {
+    const active = val !== false;
+    if (active && !lastActive) {
+      queueMicrotask(() => {
+        if (!destroyed && el.isConnected && typeof el.focus === 'function') {
+          el.focus();
+        }
+      });
     }
-  });
+    lastActive = active;
+  };
+
+  maybeFocus(initialValue);
+
+  return {
+    update: next => {
+      maybeFocus(next);
+    },
+    unmount: () => {
+      destroyed = true;
+    }
+  };
 });
 
 /**
@@ -49,12 +81,20 @@ registerDirective<boolean | undefined>('trapFocus', (el, initialActive) => {
   let active = initialActive !== false;
   const onKeyDown = (event: KeyboardEvent) => {
     if (!active || event.key !== 'Tab') return;
-    const focusables = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-    if (focusables.length === 0) return;
+    const focusables = collectFocusable(el);
+    if (focusables.length === 0) {
+      event.preventDefault();
+      return;
+    }
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
     const root = el.getRootNode() as Document | ShadowRoot;
     const current = (root && 'activeElement' in root ? root.activeElement : document.activeElement) as HTMLElement | null;
+    if (!current || !focusables.includes(current)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
     if (event.shiftKey && current === first) {
       event.preventDefault();
       last.focus();
@@ -79,11 +119,17 @@ registerDirective<boolean | undefined>('trapFocus', (el, initialActive) => {
  * Renders a floating tooltip attached to `document.body` so it escapes Shadow DOM and `overflow: hidden`.
  */
 registerDirective<string | undefined>('tooltip', (el, initialText) => {
+  if (typeof document === 'undefined') return;
   let text = initialText ?? '';
   let tipEl: HTMLDivElement | null = null;
 
+  const onEscapeOrScroll = (e: Event) => {
+    if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
+    hide();
+  };
+
   const show = () => {
-    if (!text) return;
+    if (!text || !el.isConnected) return;
     if (!tipEl) {
       tipEl = document.createElement('div');
       tipEl.setAttribute('role', 'tooltip');
@@ -97,6 +143,8 @@ registerDirective<string | undefined>('tooltip', (el, initialText) => {
       tipEl.style.color = '#ffffff';
       tipEl.style.boxShadow = '0 2px 8px rgba(0,0,0,0.2)';
       document.body.appendChild(tipEl);
+      document.addEventListener('keydown', onEscapeOrScroll);
+      window.addEventListener('scroll', onEscapeOrScroll, true);
     }
     tipEl.textContent = text;
     const rect = el.getBoundingClientRect();
@@ -109,6 +157,8 @@ registerDirective<string | undefined>('tooltip', (el, initialText) => {
     if (tipEl) {
       tipEl.remove();
       tipEl = null;
+      document.removeEventListener('keydown', onEscapeOrScroll);
+      window.removeEventListener('scroll', onEscapeOrScroll, true);
     }
   };
 
@@ -149,20 +199,42 @@ registerDirective<((entry: IntersectionObserverEntry) => void) | IntersectionDir
   (el, initialConfig) => {
     if (typeof IntersectionObserver === 'undefined') return;
     let config = initialConfig;
-    const options = typeof config === 'object' && config ? config.options : undefined;
-    const observer = new IntersectionObserver(entries => {
-      const cb = typeof config === 'function' ? config : config?.onIntersect;
-      if (typeof cb === 'function') {
-        for (const entry of entries) cb(entry);
-      }
-    }, options);
-    observer.observe(el);
+    let currentOptionsKey = '';
+    let observer: IntersectionObserver | null = null;
+
+    const getOptions = (cfg: typeof config) =>
+      typeof cfg === 'object' && cfg ? cfg.options : undefined;
+
+    const optionsKey = (opts?: IntersectionObserverInit) => {
+      if (!opts) return '';
+      return JSON.stringify({ threshold: opts.threshold, rootMargin: opts.rootMargin });
+    };
+
+    const ensureObserver = () => {
+      const opts = getOptions(config);
+      const nextKey = optionsKey(opts);
+      if (observer && nextKey === currentOptionsKey) return;
+      observer?.disconnect();
+      currentOptionsKey = nextKey;
+      observer = new IntersectionObserver(entries => {
+        const cb = typeof config === 'function' ? config : config?.onIntersect;
+        if (typeof cb === 'function') {
+          for (const entry of entries) cb(entry);
+        }
+      }, opts);
+      observer.observe(el);
+    };
+
+    ensureObserver();
+
     return {
       update: next => {
         config = next;
+        ensureObserver();
       },
       unmount: () => {
-        observer.disconnect();
+        observer?.disconnect();
+        observer = null;
       }
     };
   }

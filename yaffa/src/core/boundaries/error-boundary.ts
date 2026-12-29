@@ -29,57 +29,56 @@ export function ErrorBoundary() {
 /**
  * Built-in `<error-boundary>` element that catches template and lifecycle errors
  * from any descendant component and renders either `<slot name="fallback">` or a default fallback UI.
- *
- * @example
- * ```html
- * <error-boundary fallback="Something went wrong.">
- *   <unstable-widget></unstable-widget>
- *   <div slot="fallback">Custom recovery UI</div>
- * </error-boundary>
- * ```
  */
 export class YaffaErrorBoundaryElement extends SafeHTMLElement {
+  static get observedAttributes() {
+    return ['fallback'];
+  }
+
   public error: unknown = null;
   private _fallback: string | ((error: unknown) => string) = 'Something went wrong.';
-  private root: ShadowRoot;
-  private contentSlot: HTMLSlotElement;
-  private fallbackWrap: HTMLDivElement;
-  private defaultMsgEl: HTMLDivElement;
+  private hasCustomFallback = false;
+  private root?: ShadowRoot;
+  private contentSlot?: HTMLSlotElement;
+  private fallbackWrap?: HTMLDivElement;
+  private defaultMsgEl?: HTMLDivElement;
 
   constructor() {
     super();
-    this.root = this.attachShadow({ mode: 'open' });
+    if (typeof document !== 'undefined') {
+      this.root = this.attachShadow({ mode: 'open' });
 
-    const style = document.createElement('style');
-    style.textContent = `
-      .yaffa-eb-fallback {
-        display: none;
-        padding: 12px 16px;
-        border: 1px solid #fecaca;
-        background: #fef2f2;
-        color: #991b1b;
-        border-radius: 8px;
-        font-family: system-ui, sans-serif;
-      }
-      .yaffa-eb-fallback.active { display: block; }
-    `;
+      const style = document.createElement('style');
+      style.textContent = `
+        .yaffa-eb-fallback {
+          display: none;
+          padding: 12px 16px;
+          border: 1px solid #fecaca;
+          background: #fef2f2;
+          color: #991b1b;
+          border-radius: 8px;
+          font-family: system-ui, sans-serif;
+        }
+        .yaffa-eb-fallback.active { display: block; }
+      `;
 
-    this.contentSlot = document.createElement('slot');
+      this.contentSlot = document.createElement('slot');
 
-    this.fallbackWrap = document.createElement('div');
-    this.fallbackWrap.className = 'yaffa-eb-fallback';
-    this.fallbackWrap.setAttribute('role', 'alert');
+      this.fallbackWrap = document.createElement('div');
+      this.fallbackWrap.className = 'yaffa-eb-fallback';
+      this.fallbackWrap.setAttribute('role', 'alert');
 
-    const fallbackSlot = document.createElement('slot');
-    fallbackSlot.name = 'fallback';
+      const fallbackSlot = document.createElement('slot');
+      fallbackSlot.name = 'fallback';
 
-    this.defaultMsgEl = document.createElement('div');
-    this.defaultMsgEl.className = 'yaffa-eb-default';
-    fallbackSlot.appendChild(this.defaultMsgEl);
+      this.defaultMsgEl = document.createElement('div');
+      this.defaultMsgEl.className = 'yaffa-eb-default';
+      fallbackSlot.appendChild(this.defaultMsgEl);
 
-    this.fallbackWrap.appendChild(fallbackSlot);
-    this.root.append(style, this.contentSlot, this.fallbackWrap);
-    this.addEventListener(YAFFA_ERROR_EVENT, this.onYaffaError);
+      this.fallbackWrap.appendChild(fallbackSlot);
+      this.root.append(style, this.contentSlot, this.fallbackWrap);
+      this.addEventListener(YAFFA_ERROR_EVENT, this.onYaffaError);
+    }
   }
 
   public get fallback(): string | ((error: unknown) => string) {
@@ -87,8 +86,16 @@ export class YaffaErrorBoundaryElement extends SafeHTMLElement {
   }
 
   public set fallback(val: string | ((error: unknown) => string)) {
+    this.hasCustomFallback = true;
     this._fallback = val;
     if (this.error !== null) this.renderState();
+  }
+
+  public attributeChangedCallback(name: string, _oldVal: string | null, newVal: string | null): void {
+    if (name === 'fallback' && !this.hasCustomFallback && newVal !== null) {
+      this._fallback = newVal;
+      if (this.error !== null) this.renderState();
+    }
   }
 
   private onYaffaError = (event: Event) => {
@@ -101,8 +108,10 @@ export class YaffaErrorBoundaryElement extends SafeHTMLElement {
   };
 
   public connectedCallback(): void {
-    const attrFallback = this.getAttribute('fallback');
-    if (attrFallback) this._fallback = attrFallback;
+    if (!this.hasCustomFallback) {
+      const attrFallback = this.getAttribute('fallback');
+      if (attrFallback) this._fallback = attrFallback;
+    }
     this.addEventListener(YAFFA_ERROR_EVENT, this.onYaffaError);
   }
 
@@ -119,13 +128,20 @@ export class YaffaErrorBoundaryElement extends SafeHTMLElement {
   }
 
   private renderState(): void {
+    if (!this.contentSlot || !this.fallbackWrap || !this.defaultMsgEl) return;
     if (this.error !== null) {
       this.contentSlot.style.display = 'none';
       this.fallbackWrap.classList.add('active');
-      const msg =
-        typeof this._fallback === 'function'
-          ? this._fallback(this.error)
-          : this._fallback || (this.error instanceof Error ? this.error.message : String(this.error));
+      let msg: string;
+      if (typeof this._fallback === 'function') {
+        try {
+          msg = this._fallback(this.error);
+        } catch {
+          msg = this.error instanceof Error ? this.error.message : String(this.error);
+        }
+      } else {
+        msg = this._fallback || (this.error instanceof Error ? this.error.message : String(this.error));
+      }
       this.defaultMsgEl.textContent = msg;
     } else {
       this.contentSlot.style.display = '';

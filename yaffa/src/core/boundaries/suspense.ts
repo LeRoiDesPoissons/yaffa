@@ -1,88 +1,92 @@
 import { effect } from '../reactivity/effect';
+import { ref } from '../reactivity/ref';
 import type { ResourceState } from '../reactivity/types';
 
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
+function shallowEqual(a: unknown[], b: unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (!Object.is(a[i], b[i])) return false;
+  }
+  return true;
+}
+
 /**
  * Built-in `<suspense-boundary>` async boundary that coordinates loading and error states
  * across one or more `resource()` handles (or explicit `[loading]` / `[error]` flags).
- *
- * @example
- * ```html
- * <suspense-boundary [resources]="[userResource, tasksResource]">
- *   <div slot="fallback">Loading dashboard...</div>
- *   <div slot="error">Failed to load data.</div>
- *   <dashboard-view></dashboard-view>
- * </suspense-boundary>
- * ```
  */
 export class YaffaSuspenseElement extends SafeHTMLElement {
-  private _resources: ResourceState<unknown>[] = [];
-  private _loading = false;
-  private _error: unknown = null;
+  private _resources: Array<ResourceState<unknown> | null | undefined> = [];
+  private loadingRef = ref(false);
+  private errorRef = ref<unknown>(null);
   private stopEffect: (() => void) | null = null;
-  private root: ShadowRoot;
-  private contentSlot: HTMLSlotElement;
-  private fallbackWrap: HTMLDivElement;
-  private errorWrap: HTMLDivElement;
-  private errorMsgEl: HTMLSpanElement;
+  private root?: ShadowRoot;
+  private contentSlot?: HTMLSlotElement;
+  private fallbackWrap?: HTMLDivElement;
+  private errorWrap?: HTMLDivElement;
+  private errorMsgEl?: HTMLSpanElement;
 
   constructor() {
     super();
-    this.root = this.attachShadow({ mode: 'open' });
+    if (typeof document !== 'undefined') {
+      this.root = this.attachShadow({ mode: 'open' });
 
-    const style = document.createElement('style');
-    style.textContent = `
-      .yaffa-suspense-fallback, .yaffa-suspense-error { display: none; }
-      .yaffa-suspense-fallback.active, .yaffa-suspense-error.active { display: block; }
-    `;
+      const style = document.createElement('style');
+      style.textContent = `
+        .yaffa-suspense-fallback, .yaffa-suspense-error { display: none; }
+        .yaffa-suspense-fallback.active, .yaffa-suspense-error.active { display: block; }
+      `;
 
-    this.contentSlot = document.createElement('slot');
+      this.contentSlot = document.createElement('slot');
 
-    this.fallbackWrap = document.createElement('div');
-    this.fallbackWrap.className = 'yaffa-suspense-fallback';
-    const fbSlot = document.createElement('slot');
-    fbSlot.name = 'fallback';
-    fbSlot.textContent = 'Loading...';
-    this.fallbackWrap.appendChild(fbSlot);
+      this.fallbackWrap = document.createElement('div');
+      this.fallbackWrap.className = 'yaffa-suspense-fallback';
+      const fbSlot = document.createElement('slot');
+      fbSlot.name = 'fallback';
+      fbSlot.textContent = 'Loading...';
+      this.fallbackWrap.appendChild(fbSlot);
 
-    this.errorWrap = document.createElement('div');
-    this.errorWrap.className = 'yaffa-suspense-error';
-    this.errorWrap.setAttribute('role', 'alert');
-    const errSlot = document.createElement('slot');
-    errSlot.name = 'error';
-    this.errorMsgEl = document.createElement('span');
-    errSlot.appendChild(this.errorMsgEl);
-    this.errorWrap.appendChild(errSlot);
+      this.errorWrap = document.createElement('div');
+      this.errorWrap.className = 'yaffa-suspense-error';
+      this.errorWrap.setAttribute('role', 'alert');
+      const errSlot = document.createElement('slot');
+      errSlot.name = 'error';
+      this.errorMsgEl = document.createElement('span');
+      errSlot.appendChild(this.errorMsgEl);
+      this.errorWrap.appendChild(errSlot);
 
-    this.root.append(style, this.contentSlot, this.fallbackWrap, this.errorWrap);
+      this.root.append(style, this.contentSlot, this.fallbackWrap, this.errorWrap);
+    }
   }
 
-  public get resources(): ResourceState<unknown>[] {
+  public get resources(): Array<ResourceState<unknown> | null | undefined> {
     return this._resources;
   }
 
-  public set resources(val: ResourceState<unknown> | ResourceState<unknown>[] | null | undefined) {
-    this._resources = !val ? [] : Array.isArray(val) ? val : [val];
+  public set resources(
+    val: ResourceState<unknown> | Array<ResourceState<unknown> | null | undefined> | null | undefined
+  ) {
+    const next = !val ? [] : Array.isArray(val) ? val : [val];
+    if (shallowEqual(this._resources, next)) return;
+    this._resources = next;
     this.bindEffect();
   }
 
   public get loading(): boolean {
-    return this._loading;
+    return this.loadingRef();
   }
 
   public set loading(val: boolean) {
-    this._loading = Boolean(val);
-    this.syncView(this._loading, this._error);
+    this.loadingRef.set(Boolean(val));
   }
 
   public get error(): unknown {
-    return this._error;
+    return this.errorRef();
   }
 
   public set error(val: unknown) {
-    this._error = val ?? null;
-    this.syncView(this._loading, this._error);
+    this.errorRef.set(val ?? null);
   }
 
   public connectedCallback(): void {
@@ -97,14 +101,13 @@ export class YaffaSuspenseElement extends SafeHTMLElement {
   private bindEffect(): void {
     this.stopEffect?.();
     this.stopEffect = null;
-    if (this._resources.length === 0) {
-      this.syncView(this._loading, this._error);
-      return;
-    }
+    if (!this.isConnected) return;
+
     this.stopEffect = effect(() => {
-      let isLoading = this._loading;
-      let firstError: unknown = this._error;
+      let isLoading = this.loadingRef();
+      let firstError: unknown = this.errorRef();
       for (const r of this._resources) {
+        if (!r) continue;
         if (r.loading()) isLoading = true;
         const err = r.error();
         if (err && !firstError) firstError = err;
@@ -114,6 +117,7 @@ export class YaffaSuspenseElement extends SafeHTMLElement {
   }
 
   private syncView(isLoading: boolean, err: unknown): void {
+    if (!this.contentSlot || !this.fallbackWrap || !this.errorWrap || !this.errorMsgEl) return;
     if (err) {
       this.contentSlot.style.display = 'none';
       this.fallbackWrap.classList.remove('active');

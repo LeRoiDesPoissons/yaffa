@@ -29,8 +29,11 @@ class DirectiveRegistry {
   public mount(name: string, el: HTMLElement, initialValue: unknown): ActiveDirectiveHandle {
     const entry = this.directives.get(name);
     if (!entry) {
+      console.warn(`[yaffa/directive] Unknown directive: "use:${name}"`);
       return { update: () => {}, destroy: () => {} };
     }
+
+    let destroyed = false;
 
     if (entry.kind === 'fn') {
       let currentVal = initialValue;
@@ -38,21 +41,30 @@ class DirectiveRegistry {
       if (typeof res === 'function') {
         return {
           update: () => {},
-          destroy: res
+          destroy: () => {
+            if (destroyed) return;
+            destroyed = true;
+            res();
+          }
         };
       }
       if (res && typeof res === 'object') {
         return {
           update: (nextVal: unknown) => {
+            if (destroyed) return;
             if (!Object.is(currentVal, nextVal)) {
               currentVal = nextVal;
               res.update?.(nextVal);
             }
           },
-          destroy: () => res.unmount?.()
+          destroy: () => {
+            if (destroyed) return;
+            destroyed = true;
+            res.unmount?.();
+          }
         };
       }
-      return { update: () => {}, destroy: () => {} };
+      return { update: () => {}, destroy: () => { destroyed = true; } };
     }
 
     const instance = new entry.ctor();
@@ -60,14 +72,20 @@ class DirectiveRegistry {
     const mountCleanup = instance.onMount?.(el, initialValue);
     return {
       update: (nextVal: unknown) => {
+        if (destroyed) return;
         if (!Object.is(currentVal, nextVal)) {
           currentVal = nextVal;
           instance.onUpdate?.(el, nextVal);
         }
       },
       destroy: () => {
-        if (typeof mountCleanup === 'function') mountCleanup();
-        instance.onUnmount?.(el);
+        if (destroyed) return;
+        destroyed = true;
+        try {
+          if (typeof mountCleanup === 'function') mountCleanup();
+        } finally {
+          instance.onUnmount?.(el);
+        }
       }
     };
   }
