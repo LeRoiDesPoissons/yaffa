@@ -1,6 +1,7 @@
 export * from './di';
 export * from './component';
 export * from './directives';
+export * from './overlay';
 export * from './devtools';
 export * from './module';
 export * from './pipes';

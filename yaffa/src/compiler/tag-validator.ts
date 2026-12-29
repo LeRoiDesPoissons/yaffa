@@ -2,7 +2,7 @@ import { parseTemplateHTML } from './html-parser';
 import { matchesRegisteredRoute } from './scan-project-routes';
 import { ParsedNode, ProjectRegistry } from './types';
 
-const BUILTIN_TAGS = new Set(['router-outlet', 'router-link', 'slot']);
+const BUILTIN_TAGS = new Set(['router-outlet', 'router-link', 'slot', 'yaffa-modal', 'yaffa-tooltip']);
 
 export function validateTemplateTags(
   htmlFilePath: string,

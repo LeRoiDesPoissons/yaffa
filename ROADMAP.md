@@ -5,7 +5,7 @@ Future features and enhancements identified for Yaffa.
 ## Component & Template Ergonomics
 - [x] **Directives (`@Directive`)** — Reusable DOM behaviors (`clickOutside`, `tooltip`, `autofocus`, `trapFocus`, `intersectionObserver`) attachable to any element without wrapper components.
 - [x] **Additional Control Flow** — `*else-if`, `*switch` / `*case`, and `*for` empty state fallback.
-- [ ] **Build in modal / tooltip** — Render modals, and tooltips outside Shadow DOM and `overflow: hidden` containers.
+- [x] **Build in modal / tooltip** — Render modals, and tooltips outside Shadow DOM and `overflow: hidden` containers.
 - [ ] **Shared Constructable Stylesheets (`adoptedStyleSheets`)** — Share theme and utility CSS across Shadow DOM instances without duplicating `<style>` tags.
 
 ## Core Runtime & Architecture
