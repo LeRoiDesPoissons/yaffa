@@ -27,6 +27,8 @@ export interface YaffaCompletionItem {
   detail?: string;
   documentation?: string;
   insertText?: string;
+  replaceStart?: number;
+  replaceEnd?: number;
 }
 
 export interface YaffaDefinitionLocation {
@@ -288,7 +290,18 @@ function buildLocalsPreamble(locals: LoopLocal[]): { prefix: string; suffix: str
 }
 
 function normalizeFsPath(p: string): string {
-  return path.resolve(p).replace(/\\/g, '/');
+  const resolved = path.resolve(p).replace(/\\/g, '/');
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function resolveDefaultLibFile(opts: ts.CompilerOptions): string {
+  const bundledDir = path.join(__dirname, 'ts-lib');
+  const libName = ts.getDefaultLibFileName(opts);
+  const bundledPath = path.join(bundledDir, libName);
+  if (fs.existsSync(bundledPath)) {
+    return bundledPath;
+  }
+  return ts.getDefaultLibFilePath(opts);
 }
 
 export class YaffaLanguageService {
@@ -380,7 +393,7 @@ export class YaffaLanguageService {
       },
       getCurrentDirectory: () => this.projectRoot,
       getCompilationSettings: () => compilerOptions,
-      getDefaultLibFileName: (opts) => ts.getDefaultLibFilePath(opts),
+      getDefaultLibFileName: (opts) => resolveDefaultLibFile(opts),
       fileExists: (fileName) => {
         const norm = normalizeFsPath(fileName);
         return this.virtualFiles.has(norm) || this.openDiskOverrides.has(norm) || ts.sys.fileExists(fileName);
@@ -569,6 +582,12 @@ export class YaffaLanguageService {
         if (emit) {
           const md = [`\`\`\`ts\n@Emit() ${emit.name}: ${emit.typeText}\n\`\`\``];
           if (emit.jsdoc) md.push(emit.jsdoc);
+          return { markdown: md.join('\n\n'), start: ctx.start, end: ctx.end };
+        }
+        const model = target.models.find(m => m.name === cleanProp);
+        if (model) {
+          const md = [`\`\`\`ts\n@Model() ${model.name}: ${model.typeText}\n\`\`\``];
+          if (model.jsdoc) md.push(model.jsdoc);
           return { markdown: md.join('\n\n'), start: ctx.start, end: ctx.end };
         }
       }
@@ -876,10 +895,19 @@ export class YaffaLanguageService {
         const cleanProp = ctx.fullName.replace(/^\[|\(|\]|\)|^@/g, '');
         const member =
           target.props.find(p => p.name === cleanProp) ??
-          target.emits.find(e => e.name === cleanProp);
+          target.emits.find(e => e.name === cleanProp) ??
+          target.models.find(m => m.name === cleanProp);
         if (member) {
           return { filePath: target.tsPath, start: member.start, length: member.name.length };
         }
+      }
+      return null;
+    }
+
+    if (ctx.kind === 'pipe-name') {
+      const pipe = this.index.pipes.find(p => p.name === ctx.fullName);
+      if (pipe?.tsPath && pipe.start !== undefined) {
+        return { filePath: pipe.tsPath, start: pipe.start, length: pipe.name.length };
       }
       return null;
     }

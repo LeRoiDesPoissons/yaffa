@@ -335,14 +335,20 @@ function collectRoutes(
     const comp = getObjProp(el, 'component');
     const redir = getStringLiteral(getObjProp(el, 'redirectTo'));
     const children = getObjProp(el, 'children');
+    const loadComp = getObjProp(el, 'loadComponent');
+    const loadMod = getObjProp(el, 'loadModule');
     const hasChildren = Boolean(children && ts.isArrayLiteralExpression(children) && children.elements.length > 0);
     const target = comp
       ? comp.getText()
       : redir !== null
       ? `-> ${redir}`
+      : loadComp
+      ? '(lazy component)'
+      : loadMod
+      ? '(lazy module)'
       : '(route)';
 
-    if (!hasChildren || comp || redir !== null) {
+    if (!hasChildren || comp || redir !== null || loadComp || loadMod) {
       out.push({ pattern: full, target, sourceModule, isWildcard: rawPath === '*' });
     }
     if (children && ts.isArrayLiteralExpression(children)) {
