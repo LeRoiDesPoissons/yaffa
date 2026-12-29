@@ -164,9 +164,11 @@ function jsonSchemaToTs(rawSchema: JsonSchema | undefined, doc: OpenApiDocument)
  */
 export function generateApiTypesFromOpenApi(doc: OpenApiDocument): string {
   const httpLines: string[] = [];
+  const routeLines: string[] = [];
   for (const [routePath, methods] of Object.entries(doc.paths || {})) {
     const tsPath = routePath.replace(/\{[^}]+\}/g, '${string}');
     const pathKey = tsPath.includes('${string}') ? `\`${tsPath}\`` : JSON.stringify(routePath);
+    const methodEntries: string[] = [];
     for (const [method, op] of Object.entries(methods || {})) {
       if (!op) continue;
       const reqSchema = op.requestBody?.content?.['application/json']?.schema;
@@ -175,6 +177,12 @@ export function generateApiTypesFromOpenApi(doc: OpenApiDocument): string {
       httpLines.push(
         `    [${JSON.stringify(`${method.toUpperCase()} `)} + ${pathKey}]: { body: ${jsonSchemaToTs(reqSchema, doc)}; response: ${jsonSchemaToTs(resSchema, doc)} };`
       );
+      methodEntries.push(
+        `${method.toLowerCase()}: { body: ${jsonSchemaToTs(reqSchema, doc)}; response: ${jsonSchemaToTs(resSchema, doc)} }`
+      );
+    }
+    if (methodEntries.length > 0) {
+      routeLines.push(`    ${JSON.stringify(routePath)}: { ${methodEntries.join('; ')} };`);
     }
   }
 
@@ -195,6 +203,12 @@ export function generateApiTypesFromOpenApi(doc: OpenApiDocument): string {
     '  }',
     '  interface YaffaWsRegistry {',
     ...wsLines,
+    '  }',
+    '}',
+    '',
+    "declare module '@leroidespoissons/yaffa/http' {",
+    '  interface YaffaApiRoutes {',
+    ...routeLines,
     '  }',
     '}',
     ''
