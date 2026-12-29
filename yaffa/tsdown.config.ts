@@ -9,7 +9,8 @@ export default defineConfig({
     'forms/index': 'src/forms/index.ts',
     'testing/index': 'src/testing/index.ts',
     'compiler/vite-plugin': 'src/compiler/index.ts',
-    'cli/index': 'src/cli/index.ts'
+    'cli/index': 'src/cli/index.ts',
+    'lsp/index': 'src/lsp/index.ts'
   },
   format: ['esm'],
   fixedExtension: false,
@@ -21,7 +22,11 @@ export default defineConfig({
     neverBundle: [
       'vite',
       'typescript',
+      '@typescript/typescript6',
       'ts-morph',
+      'vscode-languageserver',
+      'vscode-languageserver/node',
+      'vscode-languageserver-textdocument',
       '@babel/parser',
       '@babel/traverse',
       '@babel/generator',

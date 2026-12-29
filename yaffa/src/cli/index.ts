@@ -8,6 +8,7 @@ import { runGenerate } from './run-generate';
 import { runNew } from './run-new';
 import { runRoutes } from './run-routes';
 import { runToolCommand } from './run-script';
+import { runSetupIde } from './run-setup-ide';
 
 const YAFFA_VERSION = (() => {
   try {
@@ -36,9 +37,14 @@ export function runCli(argv = process.argv) {
   const skipTests = args.includes('--skip-tests');
   const flat = args.includes('--flat');
   const watch = args.includes('--watch') || args.includes('-w');
+  const silent = args.includes('--silent');
+  const editorFlagIdx = args.indexOf('--editor');
+  const editor = editorFlagIdx !== -1 ? args[editorFlagIdx + 1] : undefined;
 
-  const knownFlags = new Set(['--dry-run', '--skip-tests', '--flat', '--watch', '-w', '--help', '-h']);
-  const positional = args.filter(a => !knownFlags.has(a));
+  const knownFlags = new Set(['--dry-run', '--skip-tests', '--flat', '--watch', '-w', '--silent', '--help', '-h']);
+  const positional = args.filter(
+    (a, idx) => !knownFlags.has(a) && a !== '--editor' && (editorFlagIdx === -1 || idx !== editorFlagIdx + 1)
+  );
   const [command, arg1, arg2] = positional;
 
   if (!command || args.includes('--help') || args.includes('-h')) {
@@ -62,6 +68,9 @@ export function runCli(argv = process.argv) {
     if (!ok) process.exit(1);
   } else if (command === 'routes') {
     runRoutes();
+  } else if (command === 'setup-ide') {
+    const ok = runSetupIde({ silent, editor });
+    if (!ok) process.exit(1);
   } else if (command === 'dev') {
     process.exit(runToolCommand('vite', args.slice(1)));
   } else if (command === 'build') {
@@ -85,8 +94,9 @@ Commands:
   ${colors.cyan('yaffa build')}                     Build the app for production
   ${colors.cyan('yaffa test')}                      Run Vitest test suite
   ${colors.cyan('yaffa check [--watch]')}           Validate and typecheck all component templates
-  ${colors.cyan('YAFFA Doctor')}                    Check project tsconfig, Vite config, and environment
-  ${colors.cyan('YAFFA Routes')}                    Print resolved routes from *.module.ts files
+  ${colors.cyan('yaffa doctor')}                    Check project tsconfig, Vite config, and environment
+  ${colors.cyan('yaffa routes')}                    Print resolved routes from *.module.ts files
+  ${colors.cyan('yaffa setup-ide')}                 Install the YAFFA VS Code extension for template IntelliSense
   ${colors.cyan('yaffa g component <path/name>')}   Generate & auto-register a component (+ spec)
   ${colors.cyan('yaffa g service <path/name>')}     Generate & auto-register a service
   ${colors.cyan('yaffa g module <path/name>')}      Generate a feature module

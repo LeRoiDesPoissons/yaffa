@@ -19,7 +19,8 @@ Welcome to the official documentation wiki for **YAFFA**, a lightweight, compile
 | [[Reactive-Forms]] | `Form`, `FormField`, `Validators`, `[formControl]` binding |
 | [[Pipes]] | Built-in pipes (`uppercase`, `lowercase`, `json`, `currency`, `date`) and custom `@Pipe()` |
 | [[Testing]] | `TestHarness`, `ComponentFixture`, mocking providers, querying Shadow DOM in Vitest |
-| [[CLI-and-Vite-Plugin]] | `YAFFA` CLI commands, schematics, `YaffaPlugin()`, template typechecking, HMR, devtools |
+| [[CLI-and-Vite-Plugin]] | `yaffa` CLI commands, schematics, `YaffaPlugin()`, template typechecking, HMR, devtools |
+| [[IDE-Support]] | VS Code extension (`yaffa setup-ide`) and universal `yaffa-lsp` server for Neovim, Zed, Helix, JetBrains |
 
 ## Package Entry Points
 

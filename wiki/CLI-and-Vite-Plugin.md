@@ -1,34 +1,35 @@
 # CLI & Vite Plugin
 
-## YAFFA CLI (`YAFFA`)
+## YAFFA CLI (`yaffa`)
 
-When `YAFFA` is installed, the `YAFFA` binary is available in `node_modules/.bin/YAFFA`.
+When `@leroidespoissons/yaffa` is installed, the `yaffa` binary is available in `node_modules/.bin/yaffa` and the bundled VS Code extension is auto-installed via `postinstall` (skip with `YAFFA_SKIP_IDE_SETUP=1`).
 
 ### Project & Diagnostic Commands
 
 | Command | Description |
 | :--- | :--- |
-| `YAFFA new <app-name>` | Scaffolds a new YAFFA application |
-| `YAFFA dev` | Starts the Vite dev server |
-| `YAFFA build` | Builds the application for production |
-| `YAFFA test [--watch]` | Runs Vitest unit tests |
-| `YAFFA check [--watch]` | Validates custom element tags and typechecks all component templates |
-| `YAFFA doctor` | Verifies `src/`, `tsconfig.json`, `vite.config.ts`, and prints environment info |
-| `YAFFA routes` | Scans `*.module.ts` files and prints the resolved route table |
-| `YAFFA --version` | Prints the CLI version |
+| `yaffa new <app-name>` | Scaffolds a new YAFFA application |
+| `yaffa dev` | Starts the Vite dev server |
+| `yaffa build` | Builds the application for production |
+| `yaffa test [--watch]` | Runs Vitest unit tests |
+| `yaffa check [--watch]` | Validates custom element tags and typechecks all component templates |
+| `yaffa doctor` | Verifies `src/`, `tsconfig.json`, `vite.config.ts`, and prints environment info |
+| `yaffa routes` | Scans `*.module.ts` files, prints the resolved route table, and syncs `src/yaffa-routes.d.ts` |
+| `yaffa setup-ide` | Installs the bundled YAFFA VS Code extension for `.component.html` IntelliSense & JSDoc hover |
+| `yaffa --version` | Prints the CLI version |
 
-### Code Generation (`YAFFA g`)
+### Code Generation (`yaffa g`)
 
 ```bash
-YAFFA g component shared/modal       # .ts, .html, .scss, .spec.ts + auto-registers in declarations
-YAFFA g service core/auth            # @Injectable() service + auto-registers in providers
-YAFFA g store tasks/tasks            # Redux Store + auto-registers in providers
-YAFFA g module admin                 # Feature @Module() with forChild()
-YAFFA g pipe shared/truncate         # Custom @Pipe()
-YAFFA g guard core/auth              # Route guard
-YAFFA g resolver tasks/task          # Route data resolver
-YAFFA g interceptor core/auth        # HTTP request interceptor
-YAFFA g token core/api-url           # DI InjectionToken
+yaffa g component shared/modal       # .ts, .html, .scss, .spec.ts + auto-registers in declarations
+yaffa g service core/auth            # @Injectable() service + auto-registers in providers
+yaffa g store tasks/tasks            # Redux Store + auto-registers in providers
+yaffa g module admin                 # Feature @Module() with forChild()
+yaffa g pipe shared/truncate         # Custom @Pipe()
+yaffa g guard core/auth              # Route guard
+yaffa g resolver tasks/task          # Route data resolver
+yaffa g interceptor core/auth        # HTTP request interceptor
+yaffa g token core/api-url           # DI InjectionToken
 ```
 
 Flags:

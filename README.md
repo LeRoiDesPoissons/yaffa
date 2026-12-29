@@ -86,9 +86,10 @@ Sub-package	Purpose
 #### @leroidespoissons/yaffa/testing
   - `TestHarness` and `ComponentFixture` for mounting components, mocking providers,
   - flushing microtasks (`whenStable()`), and querying Shadow DOM in Vitest.
-#### YAFFA CLI
-  - `YAFFA new`, `YAFFA dev`, `YAFFA build`, `YAFFA test`, `YAFFA check [--watch]`, `YAFFA doctor`, `YAFFA routes`
-  - `YAFFA g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)
+#### YAFFA CLI & IDE Support
+  - `yaffa new`, `yaffa dev`, `yaffa build`, `yaffa test`, `yaffa check [--watch]`, `yaffa doctor`, `yaffa routes`, `yaffa setup-ide`
+  - `yaffa g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)
+  - Universal `yaffa-lsp --stdio` language server (Neovim, Zed, Helix, Sublime, Emacs, JetBrains) + bundled VS Code extension (`vscode-yaffa.vsix`) auto-installed on `postinstall`
 
 
 

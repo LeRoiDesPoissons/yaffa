@@ -123,6 +123,11 @@ function createReactive<T extends object>(
   return proxy;
 }
 
+/**
+ * Abstract base Web Component class extended automatically by all `@Component()` classes.
+ * Manages open Shadow DOM attachment, deep Proxy reactivity, microtask-batched updates,
+ * host bindings (`@Reflect`), host listeners (`@On`), and `OnChanges`/`OnMount`/`OnUnmount` lifecycle hooks.
+ */
 export abstract class BaseComponent extends SafeHTMLElement {
   public __proxy: this;
   public __root: ShadowRoot;

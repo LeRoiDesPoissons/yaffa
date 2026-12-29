@@ -4,11 +4,24 @@ import type { QueryParams, RegisteredRoutePath } from "./types";
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
 /**
- * Navigation link custom element (`<router-link>`) supporting `to`, `[query]`, `replace`, and `mergeQuery`.
+ * Navigation link custom element (`<router-link>`) supporting typesafe `to`, `[to]`, `[query]`,
+ * `replace`, and `merge-query` (`[mergeQuery]`). Automatically updates `<a href>` and toggles
+ * the `active` CSS class on exact or prefix route matches.
  *
  * @example
  * ```html
- * <router-link to="/tasks" [query]="{ filter: 'active', page: 1 }">Active Tasks</router-link>
+ * <!-- Static link -->
+ * <router-link to="/">Home</router-link>
+ *
+ * <!-- Dynamic link with query parameters -->
+ * <router-link [to]="'/tasks/' + task.id" [query]="{ tab: 'details' }">
+ *   View Task
+ * </router-link>
+ *
+ * <!-- Merge into current query params without pushing history -->
+ * <router-link to="/tasks" [query]="{ page: 2 }" merge-query replace>
+ *   Page 2
+ * </router-link>
  * ```
  */
 export class RouterLink extends SafeHTMLElement {
@@ -49,7 +62,10 @@ export class RouterLink extends SafeHTMLElement {
     this.anchor = root.querySelector('a')!;
   }
 
-  /** Target path (mirrors the `to` attribute). */
+  /**
+   * Target route path (mirrors the `to` attribute, validated against `YaffaRouteRegistry`).
+   * @example `<router-link to="/tasks/1">` or `<router-link [to]="'/tasks/' + id">`
+   */
   public get to(): RegisteredRoutePath {
     return (this.getAttribute('to') || '') as RegisteredRoutePath;
   }
@@ -58,7 +74,11 @@ export class RouterLink extends SafeHTMLElement {
     this.setAttribute('to', value ?? '');
   }
 
-  /** Query parameters object bound via `[query]="{ key: value }"`. */
+  /**
+   * Query parameters object bound via `[query]="{ key: value }"` (or `query="a=1&b=2"` attribute).
+   * `null` and `undefined` keys are omitted (or removed when `mergeQuery` is enabled).
+   * @example `<router-link to="/tasks" [query]="{ filter: 'active', page: 1 }">`
+   */
   public get query(): QueryParams | undefined {
     return this._query;
   }
@@ -68,7 +88,10 @@ export class RouterLink extends SafeHTMLElement {
     this.updateHref();
   }
 
-  /** Whether navigation replaces the current history entry instead of pushing. */
+  /**
+   * When `true` (or `replace` attribute present), replaces the current browser history entry instead of pushing.
+   * @example `<router-link to="/login" replace>`
+   */
   public get replace(): boolean {
     return this._replace || this.hasAttribute('replace');
   }
@@ -77,7 +100,10 @@ export class RouterLink extends SafeHTMLElement {
     this._replace = Boolean(value);
   }
 
-  /** Whether `query` is merged with existing URL query parameters. */
+  /**
+   * When `true` (or `merge-query` attribute present), merges `[query]` with existing URL query parameters.
+   * @example `<router-link to="/tasks" [query]="{ page: 2 }" merge-query>`
+   */
   public get mergeQuery(): boolean {
     return this._mergeQuery || this.hasAttribute('merge-query');
   }
