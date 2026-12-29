@@ -108,17 +108,28 @@ export function typeCheckTemplate(
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
       if (child.type === 'element' && child.attributes.has('*if')) {
-        const nextSibling = children[i + 1];
-        if (nextSibling && nextSibling.type === 'element' && nextSibling.attributes.has('*else')) {
-          const compiledIf = resolveExpr(child.attributes.get('*if')!, locals);
-          checks.push(`if (${compiledIf}) {`);
-          extractElementBody(child, locals);
-          checks.push(`} else {`);
-          extractElementBody(nextSibling, locals);
-          checks.push(`}`);
-          i++;
-          continue;
+        const compiledIf = resolveExpr(child.attributes.get('*if')!, locals);
+        checks.push(`if (${compiledIf}) {`);
+        extractElementBody(child, locals);
+        let j = i + 1;
+        while (j < children.length) {
+          const sib = children[j];
+          if (sib.type === 'element' && sib.attributes.has('*else-if')) {
+            checks.push(`} else if (${resolveExpr(sib.attributes.get('*else-if')!, locals)}) {`);
+            extractElementBody(sib, locals);
+            j++;
+          } else if (sib.type === 'element' && sib.attributes.has('*else')) {
+            checks.push(`} else {`);
+            extractElementBody(sib, locals);
+            j++;
+            break;
+          } else {
+            break;
+          }
         }
+        checks.push(`}`);
+        i = j - 1;
+        continue;
       }
       extract(child, locals);
     }
@@ -160,7 +171,11 @@ export function typeCheckTemplate(
     }
 
     for (const [attr, val] of node.attributes.entries()) {
-      if (attr === '*for' || attr === '*if' || attr === '*else') continue;
+      if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*default' || attr === '*empty') continue;
+      if (attr === '*switch' || attr === '*case') {
+        checks.push(`void (${resolveExpr(val, nextLocals)});`);
+        continue;
+      }
 
       if (node.tagName === 'router-link' && routeUnion) {
         if (attr === 'to') {

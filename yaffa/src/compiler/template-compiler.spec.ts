@@ -83,4 +83,24 @@ describe('compileTemplate & typeCheckTemplate', () => {
     );
     expect(invalidErrors.length).toBeGreaterThan(0);
   });
+
+  it('compiles *else-if chains, *switch/*case/*default, and *for with *empty', () => {
+    const elseIf = compileTemplate(
+      '<p *if="status === 1">One</p><p *else-if="status === 2">Two</p><p *else>Other</p>'
+    );
+    expect(elseIf.updateCode).toContain('else if (ctx.status === 2)');
+    expect(elseIf.updateCode).toContain('else {');
+
+    const sw = compileTemplate(
+      '<div *switch="mode"><span *case="\'a\'">A</span><span *default>Def</span></div>'
+    );
+    expect(sw.mountCode).toContain("document.createComment('*switch')");
+    expect(sw.updateCode).toContain("=== ('a')");
+
+    const emptyFor = compileTemplate(
+      '<ul><li *for="x of items">{{ x }}</li><li *empty>Nothing</li></ul>'
+    );
+    expect(emptyFor.mountCode).toContain("document.createComment('*empty')");
+    expect(emptyFor.updateCode).toContain('.length === 0');
+  });
 });

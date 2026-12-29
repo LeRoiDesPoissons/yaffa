@@ -56,8 +56,43 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
     label: '*else',
     kind: 'directive',
     detail: 'Yaffa conditional fallback',
-    documentation: 'Renders when the immediately preceding `*if` sibling evaluates to falsy.\n\n**Example**\n```html\n<div *if="user">{{ user.name }}</div>\n<div *else>Guest</div>\n```',
+    documentation: 'Renders when the immediately preceding `*if` / `*else-if` sibling evaluates to falsy.\n\n**Example**\n```html\n<div *if="user">{{ user.name }}</div>\n<div *else>Guest</div>\n```',
     insertText: '*else'
+  },
+  {
+    label: '*else-if',
+    kind: 'directive',
+    detail: 'Yaffa chained conditional',
+    documentation: 'Chains an additional condition after `*if` or another `*else-if`.\n\n**Example**\n```html\n<p *if="status === \'loading\'">Loading...</p>\n<p *else-if="status === \'error\'">Failed</p>\n<p *else>Ready</p>\n```',
+    insertText: '*else-if="$1"'
+  },
+  {
+    label: '*switch',
+    kind: 'directive',
+    detail: 'Yaffa switch container',
+    documentation: 'Matches child `*case` / `*default` elements against an expression.\n\n**Example**\n```html\n<div *switch="status">\n  <span *case="\'ok\'">Done</span>\n  <span *default>Pending</span>\n</div>\n```',
+    insertText: '*switch="$1"'
+  },
+  {
+    label: '*case',
+    kind: 'directive',
+    detail: 'Yaffa switch case',
+    documentation: 'Renders inside a `*switch` container when the switch expression equals this value.',
+    insertText: '*case="$1"'
+  },
+  {
+    label: '*default',
+    kind: 'directive',
+    detail: 'Yaffa switch default',
+    documentation: 'Fallback branch inside a `*switch` container when no `*case` matches.',
+    insertText: '*default'
+  },
+  {
+    label: '*empty',
+    kind: 'directive',
+    detail: 'Yaffa *for empty fallback',
+    documentation: 'Renders immediately after a `*for` sibling when the iterated list is empty.\n\n**Example**\n```html\n<li *for="item of items">{{ item }}</li>\n<li *empty>No items yet</li>\n```',
+    insertText: '*empty'
   },
   {
     label: '*for',

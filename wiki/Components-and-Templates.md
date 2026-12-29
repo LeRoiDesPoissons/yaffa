@@ -185,3 +185,26 @@ export class HighlightDirective {
   }
 }
 ```
+
+
+## Extended Control Flow (`*else-if`, `*switch`, `*empty`)
+
+```html
+<!-- Chained conditionals -->
+<p *if="status === 'loading'">Loading...</p>
+<p *else-if="status === 'error'">Something went wrong</p>
+<p *else>Ready</p>
+
+<!-- Switch / Case / Default -->
+<div *switch="role">
+  <span *case="'admin'">Administrator</span>
+  <span *case="'editor'">Editor</span>
+  <span *default>Viewer</span>
+</div>
+
+<!-- *for with *empty fallback -->
+<ul>
+  <li *for="item of items; trackBy: item.id">{{ item.name }}</li>
+  <li *empty>No items found.</li>
+</ul>
+```
