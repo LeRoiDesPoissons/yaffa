@@ -6,13 +6,25 @@ export class ComponentFixture<T> {
   public readonly componentInstance: T;
   public readonly shadowRoot: ShadowRoot;
 
-  constructor(selector: string) {
+  constructor(selector: string, initialProps?: Partial<T>) {
+    if (typeof customElements !== 'undefined' && !customElements.get(selector)) {
+      throw new Error(
+        `[yaffa/testing] Custom element <${selector}> is not registered. Ensure the component module was imported.`
+      );
+    }
     this.element = document.createElement(selector);
-    document.body.appendChild(this.element);
+    if (initialProps) {
+      Object.assign(this.element, initialProps);
+    }
+    try {
+      document.body.appendChild(this.element);
+    } catch (err) {
+      this.element.remove();
+      throw err;
+    }
     this.componentInstance = (this.element as HTMLElement & { __proxy: T }).__proxy;
     this.shadowRoot = this.element.shadowRoot!;
   }
-
 
   /** Waits for pending microtask and macrotask updates to flush. */
   public async whenStable(): Promise<void> {
