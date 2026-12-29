@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from '@typescript/typescript6';
 import {
   findComponentForHtml,
@@ -294,8 +295,17 @@ function normalizeFsPath(p: string): string {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
+function getModuleDir(): string {
+  if (typeof __dirname !== 'undefined') return __dirname;
+  try {
+    return path.dirname(fileURLToPath(import.meta.url));
+  } catch {
+    return process.cwd();
+  }
+}
+
 function resolveDefaultLibFile(opts: ts.CompilerOptions): string {
-  const bundledDir = path.join(__dirname, 'ts-lib');
+  const bundledDir = path.join(getModuleDir(), 'ts-lib');
   const libName = ts.getDefaultLibFileName(opts);
   const bundledPath = path.join(bundledDir, libName);
   if (fs.existsSync(bundledPath)) {
