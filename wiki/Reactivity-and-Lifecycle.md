@@ -1,6 +1,6 @@
 # Reactivity & Lifecycle
 
-YAFFA combines **Proxy-based component reactivity** with **fine-grained reactive primitives** (`ref`, `derived`, `effect`, `resource`) and microtask batching.
+Yaffa combines **Proxy-based component reactivity** with **fine-grained reactive primitives** (`ref`, `derived`, `effect`, `resource`) and microtask batching.
 
 ## Component Proxy Reactivity
 

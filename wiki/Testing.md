@@ -1,6 +1,6 @@
 # Testing (`@leroidespoissons/yaffa/testing`)
 
-YAFFA integrates with **Vitest** and **happy-dom** via `yaffaTestConfig()` (from `@leroidespoissons/yaffa/vite`) and `TestHarness` / `ComponentFixture` (from `@leroidespoissons/yaffa/testing`).
+Yaffa integrates with **Vitest** and **happy-dom** via `yaffaTestConfig()` (from `@leroidespoissons/yaffa/vite`) and `TestHarness` / `ComponentFixture` (from `@leroidespoissons/yaffa/testing`).
 
 ## Configuring Vitest
 
@@ -28,7 +28,7 @@ import { TasksStore } from '../../task.store';
 
 describe('TaskListComponent', () => {
   const mockApi = {
-    getTasks: vi.fn().mockResolvedValue([{ id: 1, title: 'Ship YAFFA', completed: false }])
+    getTasks: vi.fn().mockResolvedValue([{ id: 1, title: 'Ship Yaffa', completed: false }])
   };
 
   beforeEach(() => {
@@ -53,7 +53,7 @@ describe('TaskListComponent', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.taskForm.valid).toBe(true);
-    expect(fixture.shadowRoot.textContent).toContain('Ship YAFFA');
+    expect(fixture.shadowRoot.textContent).toContain('Ship Yaffa');
   });
 });
 ```

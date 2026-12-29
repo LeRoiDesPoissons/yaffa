@@ -10,13 +10,13 @@ const colors = {
 };
 
 /**
- * Inspects the current YAFFA project configuration (`tsconfig.json`, `vite.config.ts`, `src/`)
+ * Inspects the current Yaffa project configuration (`tsconfig.json`, `vite.config.ts`, `src/`)
  * and prints environment info and actionable diagnostics.
  *
  * @returns `true` if no critical configuration errors were found.
  */
 export function runDoctor(rootDir = process.cwd()): boolean {
-  console.log(`\n${colors.bold(colors.cyan('YAFFA Doctor'))}\n`);
+  console.log(`\n${colors.bold(colors.cyan('Yaffa Doctor'))}\n`);
   console.log(`  Node.js: ${process.version}`);
   console.log(`  Project: ${rootDir}\n`);
 
@@ -73,8 +73,10 @@ export function runDoctor(rootDir = process.cwd()): boolean {
     if (
       content.includes("exclude: ['@leroidespoissons/yaffa']") ||
       content.includes('exclude: ["@leroidespoissons/yaffa"]') ||
-      content.includes("exclude: ['YAFFA']") ||
-      content.includes('exclude: ["YAFFA"]')
+      content.includes("exclude: ['@leroidespoissons/yaffa']") ||
+      content.includes('exclude: ["@leroidespoissons/yaffa"]') ||
+      content.includes("exclude: ['yaffa']") ||
+      content.includes('exclude: ["yaffa"]')
     ) {
       console.log(`  ${colors.green('OK')}   vite.config.ts: optimizeDeps.exclude includes '@leroidespoissons/yaffa'`);
     } else {

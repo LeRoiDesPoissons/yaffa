@@ -10,7 +10,7 @@ import { syncRouteTypesFile } from './scan-project-routes';
 import { ProjectRegistry, YaffaPluginOptions, YaffaVitePlugin } from './types';
 
 /**
- * Vite plugin that compiles YAFFA `@Component()` templates and styles into direct Shadow DOM instructions,
+ * Vite plugin that compiles Yaffa `@Component()` templates and styles into direct Shadow DOM instructions,
  * injects `@Injectable()` constructor metadata, validates custom element tags, and enables HMR.
  *
  * @param options Plugin options (e.g. `{ typecheck: false }` to disable `ts-morph` template typechecking).

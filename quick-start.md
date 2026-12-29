@@ -1,9 +1,9 @@
 ## Quick start
 ### Quick Start with the CLI
 
-Scaffold a new YAFFA project in seconds:
+Scaffold a new Yaffa project in seconds:
 ```bash
-npx YAFFA new my-app
+npx yaffa new my-app
 cd my-app
 npm install
 npm run dev
@@ -18,13 +18,13 @@ yaffa test                           # Run Vitest unit tests (--watch for watch 
 yaffa check [--watch]                # Validate & typecheck all component templates
 yaffa doctor                         # Verify tsconfig.json, vite.config.ts, and environment
 yaffa routes                         # Print resolved routes & sync src/yaffa-routes.d.ts
-yaffa setup-ide                      # Install YAFFA VS Code extension for template IntelliSense
+yaffa setup-ide                      # Install Yaffa VS Code extension for template IntelliSense
 yaffa --version                      # Print CLI version
 ```
 
 #### Generating Schematics (yaffa g)
 
-Generate components (with `.spec.ts`), services, feature modules, Redux stores, pipes, route guards, resolvers, HTTP interceptors, or DI tokens from your project root—YAFFA automatically imports and registers components, services, and stores into your nearest `*.module.ts`:
+Generate components (with `.spec.ts`), services, feature modules, Redux stores, pipes, route guards, resolvers, HTTP interceptors, or DI tokens from your project root. Yaffa automatically imports and registers components, services, and stores into your nearest `*.module.ts`:
 ```bash
 yaffa g component shared/modal       # Creates .ts, .html, .scss, .spec.ts & adds to declarations
 yaffa g service core/auth            # Creates @Injectable() service & adds to providers
@@ -68,7 +68,7 @@ import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 export default defineConfig({
   plugins: [YaffaPlugin()],
   optimizeDeps: {
-    exclude: ['YAFFA']
+    exclude: ['@leroidespoissons/yaffa']
   },
   server: {
     proxy: {

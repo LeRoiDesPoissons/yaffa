@@ -1,6 +1,6 @@
-### YAFFA — Yet Another Frontend Framework Again
+### Yaffa — Yet Another Frontend Framework Again
 
-YAFFA is a lightweight, compiled TypeScript frontend framework that combines class-and-decorator ergonomics with **Proxy-based microtask reactivity and zero-VDOM surgical DOM updates**, compiled directly into native Web Components with Shadow DOM encapsulation.
+Yaffa is a lightweight, compiled TypeScript frontend framework that combines class-and-decorator ergonomics with **Proxy-based microtask reactivity and zero-VDOM surgical DOM updates**, compiled directly into native Web Components with Shadow DOM encapsulation.
 
 It is HEAVILY inspired by Angular because I do like it the most of all the FE frameworks I've used so far.
 
@@ -12,7 +12,7 @@ _another disclaimer, although I started implementation fully myself I did need t
 
 - Compile-Time DOM Generation (@leroidespoissons/yaffa/vite): A Vite plugin parses @Component decorators, external .html templates, and .scss stylesheets into direct DOM creation and update instructions.
 - Proxy Reactivity & Batching (@leroidespoissons/yaffa/core): Deep Proxy wrappers intercept property and array mutations, batching DOM updates via queueMicrotask.
-- Modular Entry Points: Cleanly separated sub-packages (@leroidespoissons/yaffa/core, @leroidespoissons/yaffa/router, @leroidespoissons/yaffa/store, @leroidespoissons/yaffa/http, @leroidespoissons/yaffa/forms, @leroidespoissons/yaffa/testing, @leroidespoissons/yaffa/vite) plus an integrated CLI (YAFFA).
+- Modular Entry Points: Cleanly separated sub-packages (@leroidespoissons/yaffa/core, @leroidespoissons/yaffa/router, @leroidespoissons/yaffa/store, @leroidespoissons/yaffa/http, @leroidespoissons/yaffa/forms, @leroidespoissons/yaffa/testing, @leroidespoissons/yaffa/vite) plus an integrated CLI (`yaffa`).
 
 
 ## Installation & Setup
@@ -46,7 +46,7 @@ import { YaffaPlugin } from '@leroidespoissons/yaffa/vite';
 export default defineConfig({
   plugins: [YaffaPlugin()],
   optimizeDeps: {
-    exclude: ['YAFFA']
+    exclude: ['@leroidespoissons/yaffa']
   }
 });
 ```
@@ -86,7 +86,7 @@ Sub-package	Purpose
 #### @leroidespoissons/yaffa/testing
   - `TestHarness` and `ComponentFixture` for mounting components, mocking providers,
   - flushing microtasks (`whenStable()`), and querying Shadow DOM in Vitest.
-#### YAFFA CLI & IDE Support
+#### Yaffa CLI & IDE Support
   - `yaffa new`, `yaffa dev`, `yaffa build`, `yaffa test`, `yaffa check [--watch]`, `yaffa doctor`, `yaffa routes`, `yaffa setup-ide`
   - `yaffa g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)
   - Universal `yaffa-lsp --stdio` language server (Neovim, Zed, Helix, Sublime, Emacs, JetBrains) + bundled VS Code extension (`vscode-yaffa.vsix`) auto-installed on `postinstall`
@@ -230,17 +230,17 @@ describe('TaskCardComponent', () => {
 
   it('renders task title', async () => {
     const fixture = TestHarness.createComponent(TaskCardComponent);
-    fixture.componentInstance.task = { id: 1, title: 'Ship YAFFA v1.0', completed: false };
+    fixture.componentInstance.task = { id: 1, title: 'Ship Yaffa v1.0', completed: false };
     await fixture.whenStable();
 
-    expect(fixture.shadowRoot.textContent).toContain('Ship YAFFA v1.0');
+    expect(fixture.shadowRoot.textContent).toContain('Ship Yaffa v1.0');
   });
 });
 ```
 
 ### 8. Devtools & Runtime Diagnostics (@leroidespoissons/yaffa/core)
 
-When an app bootstraps via `bootstrapModule()`, YAFFA attaches `window.__YAFFA__` for inspecting live state in the browser console:
+When an app bootstraps via `bootstrapModule()`, Yaffa attaches `window.__YAFFA__` for inspecting live state in the browser console:
 - `window.__YAFFA__.components()` — inspect all mounted component instances and their reactive state
 - `window.__YAFFA__.injector` — inspect the root `DIContainer`
 - `window.__YAFFA__.pipes` — inspect registered pipes

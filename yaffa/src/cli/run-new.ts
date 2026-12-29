@@ -38,7 +38,7 @@ export function runNew(appName?: string, dryRun = false) {
   const safePkgName = JSON.stringify(appName);
   const safeTitle = escapeHtml(appName);
   const safeTsTitle = JSON.stringify(appName);
-  console.log(`\n${colors.bold(colors.cyan('YAFFA CLI'))} — Creating ${appName}\n`);
+  console.log(`\n${colors.bold(colors.cyan('Yaffa CLI'))} — Creating ${appName}\n`);
 
   writeFile(
     path.join(root, 'package.json'),

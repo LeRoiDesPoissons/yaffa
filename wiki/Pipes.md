@@ -6,15 +6,15 @@ Pipes transform values directly inside template interpolations (`{{ expr | pipeN
 
 | Pipe | Usage Example | Output |
 | :--- | :--- | :--- |
-| `uppercase` | `{{ 'YAFFA' \| uppercase }}` | `YAFFA` |
-| `lowercase` | `{{ 'YAFFA' \| lowercase }}` | `YAFFA` |
+| `uppercase` | `{{ 'yaffa' \| uppercase }}` | `YAFFA` |
+| `lowercase` | `{{ 'YAFFA' \| lowercase }}` | `yaffa` |
 | `json` | `{{ user \| json }}` | Pretty-printed JSON (safe on circular refs) |
 | `currency` | `{{ 19.99 \| currency:'EUR':'de-DE' }}` | `19,99 €` (formatters are memoized) |
 | `date` | `{{ createdAt \| date:'en-US' }}` | Formatted date (supports `Date`, ISO string, or epoch `number`) |
 
 ## Creating a Custom Pipe
 
-Generate a pipe with `YAFFA g pipe shared/truncate` or create one manually:
+Generate a pipe with `yaffa g pipe shared/truncate` or create one manually:
 
 ```typescript
 import { Pipe, PipeTransform } from '@leroidespoissons/yaffa/core';

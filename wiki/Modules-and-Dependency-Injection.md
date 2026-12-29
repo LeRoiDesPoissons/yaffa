@@ -1,6 +1,6 @@
 # Modules & Dependency Injection
 
-YAFFA organizes applications into `@Module()` classes and resolves services through a hierarchical `DIContainer` (`Injector`).
+Yaffa organizes applications into `@Module()` classes and resolves services through a hierarchical `DIContainer` (`Injector`).
 
 ## Declaring a Root Module
 
@@ -59,7 +59,7 @@ export class TasksModule {
 
 ## Services & `@Injectable()`
 
-Decorate services with `@Injectable()` so the YAFFA compiler emits constructor dependency metadata:
+Decorate services with `@Injectable()` so the Yaffa compiler emits constructor dependency metadata:
 
 ```typescript
 import { Injectable } from '@leroidespoissons/yaffa/core';
@@ -85,7 +85,7 @@ export class TaskDetailComponent {
 
 ## Injection Tokens & Provider Types
 
-YAFFA supports class, value, class-override, and factory providers:
+Yaffa supports class, value, class-override, and factory providers:
 
 ```typescript
 import { InjectionToken, Module } from '@leroidespoissons/yaffa/core';

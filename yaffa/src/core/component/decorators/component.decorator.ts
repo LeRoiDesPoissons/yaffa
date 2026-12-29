@@ -2,7 +2,7 @@ import { Provider } from "../../di";
 import { ValidComponentSelector } from "../types";
 
 /**
- * Declares a YAFFA Web Component backed by Shadow DOM and a compiled HTML template.
+ * Declares a Yaffa Web Component backed by Shadow DOM and a compiled HTML template.
  *
  * @example
  * ```ts

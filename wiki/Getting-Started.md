@@ -1,20 +1,20 @@
 # Getting Started
 
-This guide covers scaffolding a new YAFFA app with the CLI or configuring an existing Vite + TypeScript project manually.
+This guide covers scaffolding a new Yaffa app with the CLI or configuring an existing Vite + TypeScript project manually.
 
 ## Quick Start with the CLI
 
 ```bash
-npx YAFFA new my-app
+npx yaffa new my-app
 cd my-app
 npm install
-YAFFA dev
+yaffa dev
 ```
 
 Verify your project configuration at any time with:
 
 ```bash
-YAFFA doctor
+yaffa doctor
 ```
 
 ## Manual Setup
@@ -40,7 +40,7 @@ Enable `experimentalDecorators` and disable `useDefineForClassFields` so class f
 
 ### 2. Vite & Vitest Configuration (`vite.config.ts`)
 
-Register `YaffaPlugin()` and exclude `YAFFA` from `optimizeDeps` so singleton registries (`Injector`, `Router`, `pipeRegistry`) are never duplicated during dev pre-bundling:
+Register `YaffaPlugin()` and exclude `@leroidespoissons/yaffa` from `optimizeDeps` so singleton registries (`Injector`, `Router`, `pipeRegistry`) are never duplicated during dev pre-bundling:
 
 ```typescript
 /// <reference types="vitest/config" />
@@ -50,7 +50,7 @@ import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 export default defineConfig({
   plugins: [YaffaPlugin()],
   optimizeDeps: {
-    exclude: ['YAFFA']
+    exclude: ['@leroidespoissons/yaffa']
   },
   server: {
     proxy: {

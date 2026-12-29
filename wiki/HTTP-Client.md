@@ -13,7 +13,7 @@ export class TaskApiService {
   constructor(private http: HttpClient) {
     this.http.configure({
       baseUrl: '/api',
-      headers: { 'X-Client': 'YAFFA' }
+      headers: { 'X-Client': 'Yaffa' }
     });
 
     this.http.addRequestInterceptor(config => ({

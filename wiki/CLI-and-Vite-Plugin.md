@@ -1,6 +1,6 @@
 # CLI & Vite Plugin
 
-## YAFFA CLI (`yaffa`)
+## Yaffa CLI (`yaffa`)
 
 When `@leroidespoissons/yaffa` is installed, the `yaffa` binary is available in `node_modules/.bin/yaffa` and the bundled VS Code extension is auto-installed via `postinstall` (skip with `YAFFA_SKIP_IDE_SETUP=1`).
 
@@ -8,14 +8,14 @@ When `@leroidespoissons/yaffa` is installed, the `yaffa` binary is available in 
 
 | Command | Description |
 | :--- | :--- |
-| `yaffa new <app-name>` | Scaffolds a new YAFFA application |
+| `yaffa new <app-name>` | Scaffolds a new Yaffa application |
 | `yaffa dev` | Starts the Vite dev server |
 | `yaffa build` | Builds the application for production |
 | `yaffa test [--watch]` | Runs Vitest unit tests |
 | `yaffa check [--watch]` | Validates custom element tags and typechecks all component templates |
 | `yaffa doctor` | Verifies `src/`, `tsconfig.json`, `vite.config.ts`, and prints environment info |
 | `yaffa routes` | Scans `*.module.ts` files, prints the resolved route table, and syncs `src/yaffa-routes.d.ts` |
-| `yaffa setup-ide` | Installs the bundled YAFFA VS Code extension for `.component.html` IntelliSense & JSDoc hover |
+| `yaffa setup-ide` | Installs the bundled Yaffa VS Code extension for `.component.html` IntelliSense & JSDoc hover |
 | `yaffa --version` | Prints the CLI version |
 
 ### Code Generation (`yaffa g`)
@@ -61,7 +61,7 @@ export default defineConfig({
 
 ## Browser Devtools (`window.__YAFFA__`)
 
-When bootstrapped via `bootstrapModule()`, YAFFA attaches `window.__YAFFA__`:
+When bootstrapped via `bootstrapModule()`, Yaffa attaches `window.__YAFFA__`:
 - `window.__YAFFA__.components()` — Inspect all mounted component instances and their reactive state
 - `window.__YAFFA__.injector` — Inspect the root `DIContainer`
 - `window.__YAFFA__.pipes` — Inspect registered pipes

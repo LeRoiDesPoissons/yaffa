@@ -1,9 +1,9 @@
-# YAFFA — Yet Another Frontend Framework Again Wiki
+# Yaffa — Yet Another Frontend Framework Again Wiki
 
-Welcome to the official documentation wiki for **YAFFA**, a lightweight, compiled TypeScript frontend framework built on native Web Components, Shadow DOM encapsulation, Proxy + fine-grained reactivity, and zero-VDOM surgical DOM updates.
+Welcome to the official documentation wiki for **Yaffa**, a lightweight, compiled TypeScript frontend framework built on native Web Components, Shadow DOM encapsulation, Proxy + fine-grained reactivity, and zero-VDOM surgical DOM updates.
 
 > [!NOTE]
-> YAFFA is an experimental framework inspired by Angular's class-and-decorator architecture, designed to be small, readable, and easy to hack on.
+> Yaffa is an experimental framework inspired by Angular's class-and-decorator architecture, designed to be small, readable, and easy to hack on.
 
 ## Documentation Map
 

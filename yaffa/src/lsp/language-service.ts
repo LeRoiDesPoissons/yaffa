@@ -48,21 +48,21 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
   {
     label: '*if',
     kind: 'directive',
-    detail: 'YAFFA conditional',
+    detail: 'Yaffa conditional',
     documentation: 'Conditionally renders this element when the expression is truthy (pairs with an adjacent `*else` sibling).\n\n**Example**\n```html\n<p *if="state.loading">Loading...</p>\n<p *else>Ready</p>\n```',
     insertText: '*if="$1"'
   },
   {
     label: '*else',
     kind: 'directive',
-    detail: 'YAFFA conditional fallback',
+    detail: 'Yaffa conditional fallback',
     documentation: 'Renders when the immediately preceding `*if` sibling evaluates to falsy.\n\n**Example**\n```html\n<div *if="user">{{ user.name }}</div>\n<div *else>Guest</div>\n```',
     insertText: '*else'
   },
   {
     label: '*for',
     kind: 'directive',
-    detail: 'YAFFA keyed loop',
+    detail: 'Yaffa keyed loop',
     documentation: 'Repeats this element for each item with keyed DOM reconciliation and optional `index as i`.\n\n**Example**\n```html\n<task-card *for="item of state.items; index as i; trackBy: item.id" [task]="item"></task-card>\n```',
     insertText: '*for="$1 of $2; trackBy: $1.id"'
   },
@@ -90,7 +90,7 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
   {
     label: '[formControl]',
     kind: 'directive',
-    detail: 'YAFFA reactive form binding',
+    detail: 'Yaffa reactive form binding',
     documentation: 'Two-way binds an `<input>`, `<select>`, or checkbox to a `FormField` (syncs both user input and programmatic `setValue()`/`reset()`/`markAllAsTouched()`).\n\n**Example**\n```html\n<input [formControl]="taskForm.controls.title" />\n```',
     insertText: '[formControl]="$1"'
   }
@@ -334,7 +334,7 @@ export class YaffaLanguageService {
             '```ts',
             'class RouterLink extends HTMLElement',
             '```',
-            'Built-in YAFFA navigation link custom element (`<router-link>`). Supports typesafe `to`, `[to]`, `[query]`, `replace`, and `merge-query`, automatically keeping `<a href>` and `.active` state in sync.',
+            'Built-in Yaffa navigation link custom element (`<router-link>`). Supports typesafe `to`, `[to]`, `[query]`, `replace`, and `merge-query`, automatically keeping `<a href>` and `.active` state in sync.',
             '**Example**\n```html\n<router-link to="/tasks" [query]="{ filter: \'active\' }">Active Tasks</router-link>\n```'
           ].join('\n\n'),
           start: ctx.start,
@@ -347,7 +347,7 @@ export class YaffaLanguageService {
             '```ts',
             'class RouterOutlet extends HTMLElement',
             '```',
-            'Built-in YAFFA router outlet custom element (`<router-outlet>`). Mounts the active matched route component and supports nested child outlets automatically.',
+            'Built-in Yaffa router outlet custom element (`<router-outlet>`). Mounts the active matched route component and supports nested child outlets automatically.',
             '**Example**\n```html\n<main>\n  <router-outlet></router-outlet>\n</main>\n```'
           ].join('\n\n'),
           start: ctx.start,
@@ -485,13 +485,13 @@ export class YaffaLanguageService {
         {
           label: 'router-link',
           kind: 'component',
-          detail: 'Built-in YAFFA navigation link',
+          detail: 'Built-in Yaffa navigation link',
           documentation: 'Navigates to a registered route with typesafe `to`, `[to]`, `[query]`, `replace`, and `merge-query`.\n\n**Example**\n```html\n<router-link to="/tasks" [query]="{ filter: \'active\' }">Active</router-link>\n```'
         },
         {
           label: 'router-outlet',
           kind: 'component',
-          detail: 'Built-in YAFFA route outlet',
+          detail: 'Built-in Yaffa route outlet',
           documentation: 'Mounts the active matched route component (supports nested outlets).\n\n**Example**\n```html\n<router-outlet></router-outlet>\n```'
         },
         {
@@ -550,7 +550,7 @@ export class YaffaLanguageService {
       return this.index.pipes.map(p => ({
         label: p.name,
         kind: 'pipe' as const,
-        detail: 'YAFFA pipe',
+        detail: 'Yaffa pipe',
         documentation: p.description
       }));
     }

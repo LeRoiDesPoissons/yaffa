@@ -91,7 +91,7 @@ function offsetToPosition(text: string, offset: number): { line: number; charact
 }
 
 /**
- * Starts the YAFFA Language Server Protocol (LSP) server over stdio.
+ * Starts the Yaffa Language Server Protocol (LSP) server over stdio.
  * Works with any LSP-capable editor (Neovim, Zed, Helix, Emacs, Sublime Text, JetBrains via LSP4IJ, VS Code).
  */
 export function startLanguageServer(): void {

@@ -63,7 +63,7 @@ function tryInstallInEditor(editorCmd: string, vsixPath: string): boolean {
 }
 
 /**
- * Installs the bundled YAFFA VS Code language extension (`vscode-yaffa.vsix`) into detected
+ * Installs the bundled Yaffa VS Code language extension (`vscode-yaffa.vsix`) into detected
  * VS Code-compatible editors (`code`, `cursor`, `antigravity`).
  */
 export function runSetupIde(options: { silent?: boolean; editor?: string } = {}): boolean {
@@ -92,7 +92,7 @@ export function runSetupIde(options: { silent?: boolean; editor?: string } = {})
 
   if (installed.length > 0) {
     console.log(
-      `${colors.green('[yaffa setup-ide]')} Installed YAFFA Language Support into: ${colors.cyan(installed.join(', '))}`
+      `${colors.green('[yaffa setup-ide]')} Installed Yaffa Language Support into: ${colors.cyan(installed.join(', '))}`
     );
     return true;
   }

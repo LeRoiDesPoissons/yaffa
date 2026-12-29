@@ -86,17 +86,17 @@ export function runCli(argv = process.argv) {
 
 function printHelp() {
   console.log(`
-${colors.bold(colors.cyan(`YAFFA CLI v${YAFFA_VERSION}`))}
+${colors.bold(colors.cyan(`Yaffa CLI v${YAFFA_VERSION}`))}
 
 Commands:
-  ${colors.cyan('yaffa new <app-name>')}            Create a new YAFFA application
+  ${colors.cyan('yaffa new <app-name>')}            Create a new Yaffa application
   ${colors.cyan('yaffa dev')}                       Start the Vite dev server
   ${colors.cyan('yaffa build')}                     Build the app for production
   ${colors.cyan('yaffa test')}                      Run Vitest test suite
   ${colors.cyan('yaffa check [--watch]')}           Validate and typecheck all component templates
   ${colors.cyan('yaffa doctor')}                    Check project tsconfig, Vite config, and environment
   ${colors.cyan('yaffa routes')}                    Print resolved routes from *.module.ts files
-  ${colors.cyan('yaffa setup-ide')}                 Install the YAFFA VS Code extension for template IntelliSense
+  ${colors.cyan('yaffa setup-ide')}                 Install the Yaffa VS Code extension for template IntelliSense
   ${colors.cyan('yaffa g component <path/name>')}   Generate & auto-register a component (+ spec)
   ${colors.cyan('yaffa g service <path/name>')}     Generate & auto-register a service
   ${colors.cyan('yaffa g module <path/name>')}      Generate a feature module

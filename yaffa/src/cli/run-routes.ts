@@ -23,7 +23,7 @@ export function runRoutes(rootDir = process.cwd()): void {
   const routes = scanProjectRoutes(srcRoot);
   const generated = syncRouteTypesFile(srcRoot, routes);
 
-  console.log(`\n${colors.bold(colors.cyan('YAFFA Routes'))}\n`);
+  console.log(`\n${colors.bold(colors.cyan('Yaffa Routes'))}\n`);
   if (routes.length === 0) {
     console.log('  No routes found in *.module.ts files.\n');
     return;

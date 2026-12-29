@@ -1,7 +1,7 @@
 {
   "name": "vscode-yaffa",
-  "displayName": "YAFFA Language Support",
-  "description": "TypeScript IntelliSense, JSDoc hover tooltips, Go-to-Definition, route completion, and live template diagnostics for YAFFA .component.html templates.",
+  "displayName": "Yaffa Language Support",
+  "description": "TypeScript IntelliSense, JSDoc hover tooltips, Go-to-Definition, route completion, and live template diagnostics for Yaffa .component.html templates.",
   "version": "1.0.0",
   "publisher": "leroidespoissons",
   "license": "MIT",

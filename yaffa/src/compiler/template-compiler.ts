@@ -45,7 +45,7 @@ function compileEventHandler(rawVal: string, localVars: string[]): string {
 }
 
 /**
- * Compiles a YAFFA HTML template into direct DOM `mountCode` and reactive `updateCode` statements.
+ * Compiles a Yaffa HTML template into direct DOM `mountCode` and reactive `updateCode` statements.
  */
 export function compileTemplate(html: string): { mountCode: string; updateCode: string } {
   const nodes = parseTemplateHTML(html);

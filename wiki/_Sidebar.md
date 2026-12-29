@@ -1,4 +1,4 @@
-### YAFFA Wiki
+### Yaffa Wiki
 
 - [[Home]]
 - [[Getting-Started|Getting Started]]

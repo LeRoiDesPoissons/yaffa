@@ -1,5 +1,5 @@
 /**
- * Returns the recommended Vitest configuration (`happy-dom` environment and inlined `@leroidespoissons/yaffa` deps) for testing YAFFA components.
+ * Returns the recommended Vitest configuration (`happy-dom` environment and inlined `@leroidespoissons/yaffa` deps) for testing Yaffa components.
  */
 export function yaffaTestConfig() {
   return {

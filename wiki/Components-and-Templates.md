@@ -1,6 +1,6 @@
 # Components & Templates
 
-YAFFA components are compiled at build time into native Web Components (`HTMLElement` subclasses) with open Shadow DOM encapsulation and direct, zero-VDOM DOM update functions.
+Yaffa components are compiled at build time into native Web Components (`HTMLElement` subclasses) with open Shadow DOM encapsulation and direct, zero-VDOM DOM update functions.
 
 ## Defining a Component
 

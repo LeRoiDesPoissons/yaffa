@@ -82,7 +82,7 @@ function findNextTagStart(src: string, start: number): number {
 }
 
 /**
- * Parses a YAFFA component HTML template into a lightweight AST with 1-based line and column locations.
+ * Parses a Yaffa component HTML template into a lightweight AST with 1-based line and column locations.
  */
 export function parseTemplateHTML(html: string): ParsedNode[] {
   const cleaned = html.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
