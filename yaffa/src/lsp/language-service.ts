@@ -42,7 +42,7 @@ export interface YaffaDiagnostic {
   severity: 'error' | 'warning';
 }
 
-const BUILTIN_TAGS = new Set(['router-outlet', 'router-link', 'slot', 'yaffa-modal', 'yaffa-tooltip', 'error-boundary']);
+const BUILTIN_TAGS = new Set(['router-outlet', 'router-link', 'slot', 'yaffa-modal', 'yaffa-tooltip', 'error-boundary', 'yaffa-suspense']);
 
 const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
   {

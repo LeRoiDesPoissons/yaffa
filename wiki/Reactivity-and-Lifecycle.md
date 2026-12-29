@@ -128,3 +128,16 @@ onChildError(error: unknown) {
   this.errorMessage = error instanceof Error ? error.message : String(error);
 }
 ```
+
+
+## Suspense & Async Boundaries (`<yaffa-suspense>`)
+
+Coordinate loading and error states across one or more `resource()` handles:
+
+```html
+<yaffa-suspense [resources]="[userResource, tasksResource]">
+  <div slot="fallback">Loading dashboard...</div>
+  <div slot="error">Could not load dashboard data.</div>
+  <dashboard-panel></dashboard-panel>
+</yaffa-suspense>
+```

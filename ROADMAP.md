@@ -10,7 +10,7 @@ Future features and enhancements identified for Yaffa.
 
 ## Core Runtime & Architecture
 - [x] **Error Boundaries (`<error-boundary>` / `@ErrorBoundary`)** — Catch template and lifecycle errors in a subtree and render fallback UI.
-- [ ] **Suspense & Async Boundaries (`<yaffa-suspense>`)** — Coordinate loading and error states across multiple `resource()` calls or lazy components.
+- [x] **Suspense & Async Boundaries (`<yaffa-suspense>`)** — Coordinate loading and error states across multiple `resource()` calls or lazy components.
 - [ ] **Deferred Rendering (`*defer`)** — Defer loading and mounting below-the-fold components until viewport entry, idle time, or interaction.
 - [ ] **Direct Fine-Grained DOM Updaters** — Bind `ref()` / `derived()` reads directly to individual text/attribute updaters to bypass component-wide dirty checks.
 - [ ] **Component-Scoped DI (`providers` on `@Component`)** — Hierarchical service instances scoped to a component subtree and disposed on unmount.
