@@ -6,6 +6,7 @@ export default defineConfig({
     'router/index': 'src/router/index.ts',
     'store/index': 'src/store/index.ts',
     'http/index': 'src/http/index.ts',
+    'ws/index': 'src/ws/index.ts',
     'forms/index': 'src/forms/index.ts',
     'testing/index': 'src/testing/index.ts',
     'compiler/vite-plugin': 'src/compiler/index.ts',

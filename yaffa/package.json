@@ -1,6 +1,6 @@
 {
   "name": "@leroidespoissons/yaffa",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "type": "module",
   "sideEffects": [
     "./dist/core/index.js",
@@ -38,6 +38,10 @@
     "./http": {
       "types": "./dist/http/index.d.ts",
       "import": "./dist/http/index.js"
+    },
+    "./ws": {
+      "types": "./dist/ws/index.d.ts",
+      "import": "./dist/ws/index.js"
     },
     "./forms": {
       "types": "./dist/forms/index.d.ts",
