@@ -19,7 +19,7 @@ Future features and enhancements identified for Yaffa.
 ## Forms, Router & Data
 - [x] **Forms**: Async validators, `FormArray`, `touched`/`dirty`/`submitted` states, and Zod/Valibot schema adapters.
 - [x] **Router**: Route-level error/loading boundaries, typed query param schemas, and `<router-link prefetch="hover">`.
-- [ ] **HTTP / `resource()`**: In-flight GET deduplication, stale-while-revalidate caching, and automatic `AbortController` cancellation on unmount.
+- [x] **HTTP / `resource()`**: In-flight GET deduplication, stale-while-revalidate caching, and automatic `AbortController` cancellation on unmount.
 
 # Yaffa Roadmap 3.0
 

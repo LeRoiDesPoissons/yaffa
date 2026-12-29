@@ -8,6 +8,8 @@ import type { Provider, ProviderToken } from "../di/types";
 import { hmrRegistry } from "./hmr";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { effect } from "../reactivity/effect";
+import { resource } from "../reactivity/resource";
+import type { ResourceState } from "../reactivity/types";
 import { scheduleUpdate } from "./scheduler";
 import { KeyedPoolEntry, OnMount, OnUnmount, OnChanges, SimpleChange } from "./types";
 
@@ -180,6 +182,19 @@ export abstract class BaseComponent extends SafeHTMLElement {
   public __bindEffect(fn: () => void): void {
     const stop = effect(fn);
     this.__registerCleanup(stop);
+  }
+
+  /**
+   * Creates a `resource()` tied to this component's lifecycle, automatically calling
+   * `res.abort()` via `AbortController` when the component unmounts.
+   */
+  public useResource<T>(
+    fetcher: (signal: AbortSignal) => Promise<T>,
+    immediate = true
+  ): ResourceState<T> {
+    const res = resource(fetcher, immediate);
+    this.__registerCleanup(() => res.abort());
+    return res;
   }
 
   /**

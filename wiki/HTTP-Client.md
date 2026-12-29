@@ -60,3 +60,10 @@ try {
   }
 }
 ```
+
+
+## In-Flight GET Deduplication, Stale-While-Revalidate & Auto-Abort
+
+- Concurrent `GET` requests to the same URL/key automatically share one in-flight `fetch()` promise.
+- Pass `staleWhileRevalidate: true` to return expired cached data immediately while refreshing in the background.
+- Use `this.useResource((signal) => http.get('/items', { signal }))` inside any component to automatically abort in-flight requests on unmount.

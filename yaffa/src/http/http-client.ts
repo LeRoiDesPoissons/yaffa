@@ -116,34 +116,44 @@ export class HttpClient {
   }
 
   public async request<T>(initialConfig: HttpRequestConfig): Promise<T> {
-    const rawCacheKey = initialConfig.method === 'GET' ? initialConfig.cacheKey : undefined;
+    const isGet = initialConfig.method === 'GET';
+    const rawCacheKey = isGet ? initialConfig.cacheKey : undefined;
     const segments = rawCacheKey !== undefined ? this.normalizeKeySegments(rawCacheKey) : undefined;
     const serializedKey = segments ? JSON.stringify(segments) : undefined;
+    const dedupeKey =
+      isGet && !initialConfig.signal && !initialConfig.forceRefresh
+        ? serializedKey ?? `GET:${this.buildUrl(initialConfig.url, initialConfig.params)}`
+        : undefined;
 
     if (serializedKey && segments && !initialConfig.forceRefresh) {
       const cached = this.cache.get(serializedKey);
       if (cached && cached.expiresAt > Date.now()) {
         return cached.data as T;
       }
+      if (cached && initialConfig.staleWhileRevalidate) {
+        if (!this.inFlight.has(serializedKey)) {
+          void this.request<T>({ ...initialConfig, forceRefresh: true }).catch(() => {});
+        }
+        return cached.data as T;
+      }
       if (cached) {
         this.cache.delete(serializedKey);
       }
+    }
 
-      if (!initialConfig.signal) {
-        const existingFlight = this.inFlight.get(serializedKey);
-        if (existingFlight) {
-          return existingFlight.promise as Promise<T>;
-        }
+    if (dedupeKey) {
+      const existingFlight = this.inFlight.get(dedupeKey);
+      if (existingFlight) {
+        return existingFlight.promise as Promise<T>;
       }
     }
 
-    const flightEntry: InFlightEntry | null =
-      serializedKey && segments
-        ? { segments, promise: Promise.resolve(), invalidated: false }
-        : null;
+    const flightEntry: InFlightEntry | null = dedupeKey
+      ? { segments: segments ?? [dedupeKey], promise: Promise.resolve(), invalidated: false }
+      : null;
 
     const executePromise = this.executeWithRetry<T>(initialConfig).then(data => {
-      if (serializedKey && segments && flightEntry && !flightEntry.invalidated) {
+      if (serializedKey && segments && (!flightEntry || !flightEntry.invalidated)) {
         const ttl = initialConfig.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
         if (ttl > 0) {
           this.setCacheEntry(serializedKey, {
@@ -156,12 +166,12 @@ export class HttpClient {
       return data;
     });
 
-    if (serializedKey && flightEntry && !initialConfig.signal) {
+    if (dedupeKey && flightEntry) {
       flightEntry.promise = executePromise;
-      this.inFlight.set(serializedKey, flightEntry);
+      this.inFlight.set(dedupeKey, flightEntry);
       executePromise.finally(() => {
-        if (this.inFlight.get(serializedKey) === flightEntry) {
-          this.inFlight.delete(serializedKey);
+        if (this.inFlight.get(dedupeKey) === flightEntry) {
+          this.inFlight.delete(dedupeKey);
         }
       });
     }
