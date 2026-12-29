@@ -1,16 +1,30 @@
 import { Emitter } from "./helpers/emitter";
+import { directiveRegistry } from "../directives/directive-registry";
+import { ActiveDirectiveHandle } from "../directives/types";
+import { applySharedStyles, unregisterSharedStylesRoot } from "../styles/shared-styles";
+import { YAFFA_ERROR_EVENT, YaffaErrorEventDetail } from "../boundaries/error-boundary";
+import { DIContainer, Injector } from "../di";
+import type { Provider, ProviderToken } from "../di/types";
 import { hmrRegistry } from "./hmr";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
+import { effect } from "../reactivity/effect";
+import { resource } from "../reactivity/resource";
+import type { ResourceState } from "../reactivity/types";
 import { scheduleUpdate } from "./scheduler";
 import { KeyedPoolEntry, OnMount, OnUnmount, OnChanges, SimpleChange } from "./types";
+import type { HostBindingEntry } from "./decorators/reflect.decorator";
 
 const IS_REACTIVE_PROXY = Symbol('yaffa.isReactiveProxy');
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
+const parentInjectorStack: DIContainer[] = [];
+
 interface ComponentInternal extends BaseComponent {
   __watchers?: Map<string, string[]>;
-  __hostBindings?: Map<string, string>;
+  __hostBindings?: HostBindingEntry[];
   __hostListeners?: Array<{ eventName: string; methodKey: string }>;
+  __inputProps?: Set<string>;
+  __errorBoundaryMethod?: string;
   [key: string]: unknown;
 }
 
@@ -48,18 +62,43 @@ function isNonReactiveObject(val: object): boolean {
   return false;
 }
 
+function findPropertyDescriptor(obj: object, prop: PropertyKey): { owner: object; desc: PropertyDescriptor } | undefined {
+  let cursor: object | null = obj;
+  while (cursor) {
+    const desc = Object.getOwnPropertyDescriptor(cursor, prop);
+    if (desc) return { owner: cursor, desc };
+    cursor = Object.getPrototypeOf(cursor);
+  }
+  return undefined;
+}
+
+function isNativeDomOwner(owner: object): boolean {
+  if (typeof HTMLElement === 'undefined') return false;
+  let cursor: object | null = SafeHTMLElement.prototype;
+  while (cursor) {
+    if (cursor === owner) return true;
+    cursor = Object.getPrototypeOf(cursor);
+  }
+  return false;
+}
+
 function createReactive<T extends object>(
   target: T,
   onMutate: () => void,
   onPropChange?: (prop: string, newVal: unknown, oldVal: unknown) => void,
   cache = new WeakMap<object, object>()
-): T {
-  if (IS_REACTIVE_PROXY in target) return target;
+): { proxy: T; triggerProp: (prop: PropertyKey) => void } {
+  if (IS_REACTIVE_PROXY in target) {
+    return { proxy: target, triggerProp: () => {} };
+  }
   const existing = cache.get(target);
-  if (existing) return existing as T;
+  if (existing) {
+    return { proxy: existing as T, triggerProp: () => {} };
+  }
 
   const isHostElement = typeof HTMLElement !== 'undefined' && target instanceof HTMLElement;
   const propSubscribers = new Map<PropertyKey, Set<Subscriber>>();
+  const boundMethods = new Map<PropertyKey, Function>();
 
   const track = (prop: PropertyKey) => {
     if (!reactiveContext.current) return;
@@ -86,20 +125,54 @@ function createReactive<T extends object>(
     get(obj, prop, receiver) {
       if (prop === IS_REACTIVE_PROXY) return true;
       track(prop);
-      const val = Reflect.get(obj, prop, isHostElement ? obj : receiver);
+
+      let getReceiver: unknown = receiver;
+      if (isHostElement) {
+        const found = findPropertyDescriptor(obj, prop);
+        if (found && isNativeDomOwner(found.owner)) {
+          getReceiver = obj;
+        }
+      }
+
+      const val = Reflect.get(obj, prop, getReceiver);
+
+      if (isHostElement && typeof val === 'function' && prop !== 'constructor') {
+        const cachedBound = boundMethods.get(prop);
+        if (cachedBound) return cachedBound;
+        const found = findPropertyDescriptor(obj, prop);
+        const bindTarget =
+          found && isNativeDomOwner(found.owner) && !(prop in BaseComponent.prototype)
+            ? obj
+            : proxy;
+        const bound = val.bind(bindTarget);
+        boundMethods.set(prop, bound);
+        return bound;
+      }
+
       if (typeof val === 'object' && val !== null && !isNonReactiveObject(val)) {
-        return createReactive(val, onMutate, undefined, cache);
+        return createReactive(val, onMutate, undefined, cache).proxy;
       }
       return val;
     },
-    set(obj, prop, value) {
+    set(obj, prop, value, receiver) {
+      const prevLen = Array.isArray(obj) ? obj.length : -1;
       const oldVal = Reflect.get(obj, prop, obj);
-      const result = Reflect.set(obj, prop, value, obj);
+      const isHostInputProp =
+        isHostElement &&
+        typeof prop === 'string' &&
+        Boolean((obj as unknown as ComponentInternal).__inputProps?.has(prop));
+      const result = Reflect.set(obj, prop, value, isHostElement ? obj : receiver);
       if (!Object.is(oldVal, value)) {
-        if (onPropChange && typeof prop === 'string') {
+        if (onPropChange && typeof prop === 'string' && !isHostInputProp) {
           onPropChange(prop, value, oldVal);
         }
         trigger(prop);
+        if (Array.isArray(obj) && obj.length !== prevLen) {
+          trigger('length');
+        }
+        onMutate();
+      } else if (Array.isArray(obj) && obj.length !== prevLen) {
+        trigger('length');
         onMutate();
       }
       return result;
@@ -107,12 +180,16 @@ function createReactive<T extends object>(
     deleteProperty(obj, prop) {
       const hadKey = Object.prototype.hasOwnProperty.call(obj, prop);
       const oldVal = Reflect.get(obj, prop, obj);
+      const prevLen = Array.isArray(obj) ? obj.length : -1;
       const result = Reflect.deleteProperty(obj, prop);
       if (hadKey && result) {
         if (onPropChange && typeof prop === 'string') {
           onPropChange(prop, undefined, oldVal);
         }
         trigger(prop);
+        if (Array.isArray(obj) && obj.length !== prevLen) {
+          trigger('length');
+        }
         onMutate();
       }
       return result;
@@ -120,7 +197,7 @@ function createReactive<T extends object>(
   });
 
   cache.set(target, proxy);
-  return proxy;
+  return { proxy, triggerProp: trigger };
 }
 
 /**
@@ -131,23 +208,35 @@ function createReactive<T extends object>(
 export abstract class BaseComponent extends SafeHTMLElement {
   public __proxy: this;
   public __root: ShadowRoot;
+  public __refs: Record<string, HTMLElement | undefined> = {};
+  public __injector?: DIContainer;
+  public __componentSheet: CSSStyleSheet | null = null;
   public __triggerUpdate: Subscriber;
   public __keyedPools = new Map<string, Map<unknown, KeyedPoolEntry>>();
+  private __triggerProp: (prop: PropertyKey) => void;
   private __pendingChanges: Record<string, SimpleChange> = {};
   private __isInitialized = false;
   private __isMounted = false;
   private __cleanups: Array<() => void> = [];
+  private __mountCleanups: Array<() => void> = [];
+  private __resources = new Set<{ abort: () => void }>();
   private __boundUpdate: () => void;
 
   constructor() {
     super();
     this.__root = this.attachShadow({ mode: 'open' });
+
+    const ctorProviders = (this.constructor as unknown as { __providers?: Provider[] }).__providers;
+    if (ctorProviders && ctorProviders.length > 0) {
+      this.__initScopedInjector(ctorProviders);
+    }
+
     this.__boundUpdate = () => this.__runUpdateCycle();
     const trigger: Subscriber = () => scheduleUpdate(this.__boundUpdate);
     trigger.deps = new Set();
     this.__triggerUpdate = trigger;
 
-    this.__proxy = createReactive(this, this.__triggerUpdate, (prop, newVal, oldVal) => {
+    const reactive = createReactive(this, this.__triggerUpdate, (prop, newVal, oldVal) => {
       const watchers = (this as unknown as ComponentInternal).__watchers;
       const handlers = watchers?.get(prop);
       if (handlers) {
@@ -160,10 +249,151 @@ export abstract class BaseComponent extends SafeHTMLElement {
         });
       }
     });
+    this.__proxy = reactive.proxy;
+    this.__triggerProp = reactive.triggerProp;
   }
 
   public __registerCleanup(fn: () => void) {
     this.__cleanups.push(fn);
+  }
+
+  public __registerMountCleanup(fn: () => void) {
+    this.__mountCleanups.push(fn);
+  }
+
+  public __bindEffect(fn: () => void): void {
+    const stop = effect(fn);
+    this.__registerMountCleanup(stop);
+  }
+
+  /**
+   * Creates a `resource()` tied to this component's lifecycle, automatically calling
+   * `res.abort()` via `AbortController` when the component unmounts.
+   */
+  public useResource<T>(
+    fetcher: (signal: AbortSignal) => Promise<T>,
+    immediate = true
+  ): ResourceState<T> {
+    const res = resource(fetcher, immediate);
+    this.__resources.add(res);
+    return res;
+  }
+
+  /**
+   * Initializes a component-scoped child `DIContainer` inheriting from the nearest ancestor
+   * component injector (or the root `Injector`) and disposes it automatically on unmount.
+   */
+  public __initScopedInjector(providers: Provider[]): DIContainer {
+    const parent = this.__findParentInjector();
+    const scoped = parent.createChild(providers);
+    this.__injector = scoped;
+    this.__registerCleanup(() => {
+      scoped.dispose();
+      if (this.__injector === scoped) {
+        this.__injector = undefined;
+      }
+    });
+    return scoped;
+  }
+
+  /**
+   * Resolves a service or `InjectionToken` from this component's scoped injector,
+   * walking up the component/Shadow DOM tree to the root `Injector`.
+   */
+  public inject<T>(token: ProviderToken<T>): T {
+    const container = this.__injector ?? this.__findParentInjector();
+    return container.resolve(token);
+  }
+
+  private __findParentInjector(): DIContainer {
+    let cursor: Node | null = this.parentNode;
+    while (cursor) {
+      if (cursor instanceof BaseComponent && cursor.__injector) {
+        return cursor.__injector;
+      }
+      if ('host' in cursor && (cursor as ShadowRoot).host) {
+        cursor = (cursor as ShadowRoot).host;
+      } else {
+        cursor = cursor.parentNode;
+      }
+    }
+    if (parentInjectorStack.length > 0) {
+      return parentInjectorStack[parentInjectorStack.length - 1];
+    }
+    return Injector;
+  }
+
+  public __applyDirective(
+    el: HTMLElement,
+    name: string,
+    initialValue: unknown,
+    registerCleanup?: (fn: () => void) => void
+  ): ActiveDirectiveHandle {
+    const handle = directiveRegistry.mount(name, el, initialValue);
+    if (registerCleanup) {
+      registerCleanup(() => handle.destroy());
+    } else {
+      this.__registerMountCleanup(() => handle.destroy());
+    }
+    return handle;
+  }
+
+  public __setupDefer(
+    anchor: Comment,
+    trigger: string,
+    onReady: () => void,
+    registerCleanup?: (fn: () => void) => void
+  ): void {
+    const addCleanup = registerCleanup ?? ((fn: () => void) => this.__registerMountCleanup(fn));
+    let done = false;
+    const fire = () => {
+      if (done) return;
+      done = true;
+      onReady();
+    };
+    addCleanup(() => {
+      done = true;
+    });
+
+    const mode = (trigger || 'idle').trim().toLowerCase();
+    if (mode === 'viewport') {
+      const target = anchor.parentElement || this;
+      if (typeof IntersectionObserver !== 'undefined' && target) {
+        const obs = new IntersectionObserver(entries => {
+          if (entries.some(e => e.isIntersecting)) {
+            obs.disconnect();
+            fire();
+          }
+        });
+        obs.observe(target);
+        addCleanup(() => obs.disconnect());
+        return;
+      }
+      queueMicrotask(fire);
+      return;
+    }
+
+    if (mode === 'interaction') {
+      const target = anchor.parentElement || this;
+      const events = ['pointerenter', 'click', 'focusin'] as const;
+      const handler = () => {
+        events.forEach(ev => target.removeEventListener(ev, handler));
+        fire();
+      };
+      events.forEach(ev => target.addEventListener(ev, handler, { once: true }));
+      addCleanup(() => events.forEach(ev => target.removeEventListener(ev, handler)));
+      return;
+    }
+
+    const ric = (globalThis as unknown as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const cic = (globalThis as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    if (typeof ric === 'function') {
+      const id = ric.call(globalThis, fire);
+      addCleanup(() => cic?.call(globalThis, id));
+    } else {
+      const id = setTimeout(fire, 0);
+      addCleanup(() => clearTimeout(id));
+    }
   }
 
   public __recordInputChange(prop: string, prev: unknown, current: unknown) {
@@ -179,7 +409,31 @@ export abstract class BaseComponent extends SafeHTMLElement {
         }
       });
     }
+    this.__triggerProp(prop);
     this.__triggerUpdate();
+  }
+
+  public __teardownMount() {
+    const mountCleanups = this.__mountCleanups.splice(0);
+    for (const fn of mountCleanups) {
+      try {
+        fn();
+      } catch {
+        // Keep tearing down remaining mount cleanups
+      }
+    }
+    for (const pool of this.__keyedPools.values()) {
+      for (const entry of pool.values()) {
+        try {
+          entry.cleanup?.();
+        } catch {
+          // Keep tearing down remaining keyed rows
+        }
+      }
+      pool.clear();
+    }
+    this.__keyedPools.clear();
+    this.__refs = {};
   }
 
   public connectedCallback() {
@@ -196,18 +450,41 @@ export abstract class BaseComponent extends SafeHTMLElement {
     if (!hmrRegistry.has(tag)) hmrRegistry.set(tag, new Set());
     hmrRegistry.get(tag)!.add(this);
 
-    if (!this.__isMounted) {
-      this.__isMounted = true;
-      this.__mount();
+    applySharedStyles(this.__root);
+
+    const ctorProviders = (this.constructor as unknown as { __providers?: Provider[] }).__providers;
+    if (ctorProviders && ctorProviders.length > 0 && !this.__injector) {
+      this.__initScopedInjector(ctorProviders);
+    } else if (this.__injector) {
+      this.__injector.setParent(this.__findParentInjector());
     }
 
-    this.__flushChanges();
-
-    if (!this.__isInitialized) {
-      this.__isInitialized = true;
-      (this.__proxy as Partial<OnMount>).onMount?.();
+    const errorBoundaryMethod = (this as unknown as ComponentInternal).__errorBoundaryMethod;
+    if (errorBoundaryMethod) {
+      const errListener = (event: Event) => {
+        const custom = event as CustomEvent<YaffaErrorEventDetail>;
+        if (custom.detail?.source === this) return;
+        custom.preventDefault();
+        custom.stopPropagation();
+        const proxyRecord = this.__proxy as unknown as Record<string, unknown>;
+        const fn = proxyRecord[errorBoundaryMethod];
+        if (typeof fn === 'function') {
+          try {
+            (fn as (err: unknown, source?: HTMLElement) => void).call(
+              this.__proxy,
+              custom.detail?.error,
+              custom.detail?.source
+            );
+          } catch (handlerErr) {
+            this.__dispatchComponentError(handlerErr);
+          }
+        }
+      };
+      this.addEventListener(YAFFA_ERROR_EVENT, errListener);
+      this.__registerCleanup(() => this.removeEventListener(YAFFA_ERROR_EVENT, errListener));
     }
 
+    // Register @On() host listeners BEFORE __mount() and onMount() so mount-time child events are caught
     const hostListeners = (this as unknown as ComponentInternal).__hostListeners;
     if (hostListeners) {
       const proxyRecord = this.__proxy as unknown as Record<string, unknown>;
@@ -223,30 +500,116 @@ export abstract class BaseComponent extends SafeHTMLElement {
       }
     }
 
+    if (!this.__isMounted) {
+      const activeInj = this.__injector ?? this.__findParentInjector();
+      parentInjectorStack.push(activeInj);
+      try {
+        this.__mount();
+        this.__isMounted = true;
+      } catch (err) {
+        this.__dispatchComponentError(err);
+        return;
+      } finally {
+        parentInjectorStack.pop();
+      }
+    }
+
+    try {
+      this.__flushChanges();
+    } catch (err) {
+      this.__dispatchComponentError(err);
+      return;
+    }
+
+    if (!this.__isInitialized) {
+      this.__isInitialized = true;
+      try {
+        (this.__proxy as Partial<OnMount>).onMount?.();
+      } catch (err) {
+        this.__dispatchComponentError(err);
+        return;
+      }
+    }
+
     this.__runReactiveUpdate();
   }
 
   public disconnectedCallback() {
-    hmrRegistry.get(this.tagName.toLowerCase())?.delete(this);
+    const tag = this.tagName.toLowerCase();
+    const set = hmrRegistry.get(tag);
+    if (set) {
+      set.delete(this);
+      if (set.size === 0) hmrRegistry.delete(tag);
+    }
+    unregisterSharedStylesRoot(this.__root);
     cleanupSubscriber(this.__triggerUpdate);
+
+    try {
+      (this.__proxy as Partial<OnUnmount>).onUnmount?.();
+    } catch {
+      // Ensure teardown completes even if onUnmount throws
+    }
+
+    for (const res of this.__resources) {
+      try {
+        res.abort();
+      } catch {
+        // Keep aborting remaining resources
+      }
+    }
+
+    this.__teardownMount();
+
     const cleanups = this.__cleanups.splice(0);
-    cleanups.forEach(fn => fn());
+    for (const fn of cleanups) {
+      try {
+        fn();
+      } catch {
+        // Keep running remaining cleanups
+      }
+    }
+
+    this.__root.innerHTML = '';
+    this.__componentSheet = null;
+    this.__isMounted = false;
     this.__isInitialized = false;
-    (this.__proxy as Partial<OnUnmount>).onUnmount?.();
   }
 
   public __runUpdateCycle() {
     if (!this.__isMounted || !this.isConnected) return;
-    this.__flushChanges();
+    try {
+      this.__flushChanges();
+    } catch (err) {
+      this.__dispatchComponentError(err);
+      return;
+    }
     this.__runReactiveUpdate();
+  }
+
+  private __dispatchComponentError(error: unknown) {
+    if (typeof CustomEvent !== 'undefined') {
+      const ev = new CustomEvent<YaffaErrorEventDetail>(YAFFA_ERROR_EVENT, {
+        detail: { error, source: this },
+        bubbles: true,
+        composed: true,
+        cancelable: true
+      });
+      const notPrevented = this.dispatchEvent(ev);
+      if (!notPrevented) return;
+    }
+    throw error;
   }
 
   private __runReactiveUpdate() {
     cleanupSubscriber(this.__triggerUpdate);
-    reactiveContext.runWith(this.__triggerUpdate, () => {
-      this.__applyHostBindings();
-      this.__update();
-    });
+    try {
+      reactiveContext.runWith(this.__triggerUpdate, () => {
+        this.__applyHostBindings();
+        this.__update();
+      });
+    } catch (err) {
+      this.__dispatchComponentError(err);
+    }
   }
 
   private __applyHostBindings() {
@@ -255,7 +618,7 @@ export abstract class BaseComponent extends SafeHTMLElement {
     const proxyRecord = this.__proxy as unknown as Record<string, unknown>;
     const hostRecord = this as unknown as Record<string, unknown>;
 
-    for (const [propKey, hostTarget] of bindings.entries()) {
+    for (const { propKey, hostTarget } of bindings) {
       const value = proxyRecord[propKey];
       if (hostTarget.startsWith('class.')) {
         this.classList.toggle(hostTarget.slice(6), Boolean(value));
@@ -268,7 +631,12 @@ export abstract class BaseComponent extends SafeHTMLElement {
         }
       } else if (hostTarget.startsWith('style.')) {
         const styleProp = hostTarget.slice(6);
-        this.style.setProperty(styleProp, value == null ? '' : String(value));
+        const normalized = value == null ? '' : String(value);
+        if (styleProp.includes('-')) {
+          this.style.setProperty(styleProp, normalized);
+        } else {
+          (this.style as unknown as Record<string, string>)[styleProp] = normalized;
+        }
       } else {
         hostRecord[hostTarget] = value;
       }

@@ -121,3 +121,24 @@ With `src/yaffa-routes.d.ts` in place:
 - **`Router.navigate()`** gets IDE autocomplete and TypeScript compile errors on unknown paths (e.g. `Router.navigate('/nonexistent')` fails `tsc`, while `Router.navigate('/tasks/42?tab=info')` passes).
 - **`<router-link to="...">` and `<router-link [to]="...">`** are validated at build time and by `yaffa check` against all concrete (non-wildcard) routes — catching both static typos (`to="/missing"`) and dynamic path typos (`[to]="'/wrong/' + task.id"` or ``[to]="`/wrong/${task.id}`"``).
 
+
+
+## Typed Query Param Schemas & Link Prefetching
+
+Parse URL query parameters into strongly typed primitives with `parseQueryParams()`:
+
+```ts
+import { parseQueryParams } from '@leroidespoissons/yaffa/router';
+
+const q = parseQueryParams(this.nav.query, {
+  page: { type: 'number', default: 1 },
+  active: { type: 'boolean', default: false },
+  filter: { type: 'string', default: 'all' }
+});
+```
+
+Prefetch lazy route components on hover or focus with `<router-link prefetch="hover">`:
+
+```html
+<router-link to="/analytics" prefetch="hover">Analytics</router-link>
+```

@@ -39,6 +39,10 @@ export interface HttpRequestOptions {
    */
   forceRefresh?: boolean;
   /**
+   * When `true`, returns expired cached data immediately while revalidating in the background.
+   */
+  staleWhileRevalidate?: boolean;
+  /**
    * Retry count or detailed exponential-backoff {@link RetryConfig}.
    * @example `{ count: 2, delayMs: 250, backoffFactor: 2 }`
    */

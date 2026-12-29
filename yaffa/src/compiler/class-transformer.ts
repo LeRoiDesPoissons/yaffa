@@ -12,6 +12,12 @@ const traverse: TraverseFn =
 const generate: GenerateFn =
   (generateModule as unknown as { default?: GenerateFn }).default ?? generateModule;
 
+const TS_UTILITY_TYPES = new Set([
+  'Partial', 'Required', 'Readonly', 'Record', 'Pick', 'Omit',
+  'Exclude', 'Extract', 'NonNullable', 'ReturnType', 'Parameters', 'Awaited',
+  'Promise', 'Array', 'ReadonlyArray', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Date', 'RegExp', 'Error'
+]);
+
 function extractStringValue(node: t.Node): string | null {
   if (t.isStringLiteral(node)) return node.value;
   if (t.isTemplateLiteral(node) && node.expressions.length === 0 && node.quasis.length === 1) {
@@ -22,12 +28,33 @@ function extractStringValue(node: t.Node): string | null {
 
 /**
  * Transforms `@Component()` and `@Injectable()` TypeScript classes via Babel, extracting metadata
- * and injecting `static __inject` and constructor DI resolution statements.
+ * and injecting `static __inject`, `static __providers`, and constructor DI resolution statements.
  */
 export function transformComponentClass(sourceCode: string, filename = 'component.ts'): TransformResult {
   const ast = parser.parse(sourceCode, {
     sourceType: 'module',
     plugins: ['typescript', 'decorators-legacy']
+  });
+
+  const typeOnlyNames = new Set<string>();
+  traverse(ast, {
+    TSInterfaceDeclaration(p: NodePath<t.TSInterfaceDeclaration>) {
+      typeOnlyNames.add(p.node.id.name);
+    },
+    TSTypeAliasDeclaration(p: NodePath<t.TSTypeAliasDeclaration>) {
+      typeOnlyNames.add(p.node.id.name);
+    },
+    ImportDeclaration(p: NodePath<t.ImportDeclaration>) {
+      if (p.node.importKind === 'type') {
+        p.node.specifiers.forEach(s => typeOnlyNames.add(s.local.name));
+      } else {
+        p.node.specifiers.forEach(s => {
+          if (t.isImportSpecifier(s) && s.importKind === 'type') {
+            typeOnlyNames.add(s.local.name);
+          }
+        });
+      }
+    }
   });
 
   const meta: ComponentMeta = {};
@@ -40,44 +67,67 @@ export function transformComponentClass(sourceCode: string, filename = 'componen
       const decorators = classPath.node.decorators;
       if (!decorators) return;
 
-      const injDec = decorators.find(
-        (d: t.Decorator) =>
-          t.isCallExpression(d.expression) &&
-          t.isIdentifier(d.expression.callee, { name: 'Injectable' })
-      );
-      if (injDec) {
-        hasInjectable = true;
-        injectConstructorDeps(classPath, false);
-      }
-
       const compDec = decorators.find(
         (d: t.Decorator) =>
           t.isCallExpression(d.expression) &&
           t.isIdentifier(d.expression.callee, { name: 'Component' })
       );
+      const injDec = decorators.find(
+        (d: t.Decorator) =>
+          t.isCallExpression(d.expression) &&
+          t.isIdentifier(d.expression.callee, { name: 'Injectable' })
+      );
+
+      if (injDec && !compDec) {
+        hasInjectable = true;
+        injectConstructorDeps(classPath, false, typeOnlyNames);
+      }
 
       if (compDec && t.isCallExpression(compDec.expression)) {
         isComponent = true;
-        className = classPath.node.id!.name;
-        const arg = compDec.expression.arguments[0] as t.ObjectExpression;
+        if (!classPath.node.id) {
+          classPath.node.id = t.identifier('__YaffaAnonymousComponent');
+        }
+        className = classPath.node.id.name;
+        const arg = compDec.expression.arguments[0];
 
-        arg.properties.forEach(prop => {
-          if (t.isObjectProperty(prop) && t.isIdentifier(prop.key)) {
-            const strVal = extractStringValue(prop.value);
-            if (strVal !== null) {
+        let providersExpr: t.Expression | null = null;
+        if (arg && t.isObjectExpression(arg)) {
+          arg.properties.forEach(prop => {
+            if (t.isObjectProperty(prop) && t.isIdentifier(prop.key)) {
               const key = prop.key.name;
-              if (key === 'selector' || key === 'templateUrl' || key === 'styleUrl') {
-                meta[key] = strVal;
+              if (key === 'providers' && t.isExpression(prop.value)) {
+                providersExpr = prop.value;
+                return;
+              }
+              const strVal = extractStringValue(prop.value);
+              if (strVal !== null) {
+                if (key === 'selector' || key === 'templateUrl' || key === 'styleUrl') {
+                  meta[key] = strVal;
+                }
               }
             }
-          }
-        });
+          });
+        }
+
+        if (providersExpr) {
+          classPath.node.body.body.unshift(
+            t.classProperty(
+              t.identifier('__providers'),
+              providersExpr,
+              null,
+              null,
+              false,
+              true
+            )
+          );
+        }
 
         classPath.node.decorators = decorators.filter((d: t.Decorator) => d !== compDec);
         if (!classPath.node.superClass) {
           classPath.node.superClass = t.identifier('__YaffaBaseComponent');
         }
-        injectConstructorDeps(classPath, true);
+        injectConstructorDeps(classPath, true, typeOnlyNames);
       }
     }
   });
@@ -97,18 +147,35 @@ export function transformComponentClass(sourceCode: string, filename = 'componen
   };
 }
 
-function injectConstructorDeps(classPath: NodePath<t.ClassDeclaration>, isComponent: boolean) {
+function injectConstructorDeps(
+  classPath: NodePath<t.ClassDeclaration>,
+  isComponent: boolean,
+  typeOnlyNames: Set<string>
+) {
   const ctor = classPath.node.body.body.find(
     (m): m is t.ClassMethod => t.isClassMethod(m) && m.kind === 'constructor'
   );
   if (!ctor) return;
+
+  if (isComponent) {
+    const hasSuper = ctor.body.body.some(
+      stmt =>
+        t.isExpressionStatement(stmt) &&
+        t.isCallExpression(stmt.expression) &&
+        t.isSuper(stmt.expression.callee)
+    );
+    if (!hasSuper) {
+      ctor.body.body.unshift(t.expressionStatement(t.callExpression(t.super(), [])));
+    }
+  }
 
   const paramTypes: t.Identifier[] = [];
   const paramInfos: Array<{ name: string; isProp: boolean; typeId: t.Identifier }> = [];
 
   ctor.params.forEach(param => {
     const isProp = t.isTSParameterProperty(param);
-    const actualParam = isProp ? param.parameter : param;
+    const rawParam = isProp ? param.parameter : param;
+    const actualParam = t.isAssignmentPattern(rawParam) ? rawParam.left : rawParam;
     if (
       t.isIdentifier(actualParam) &&
       actualParam.typeAnnotation &&
@@ -116,7 +183,11 @@ function injectConstructorDeps(classPath: NodePath<t.ClassDeclaration>, isCompon
       t.isTSTypeReference(actualParam.typeAnnotation.typeAnnotation) &&
       t.isIdentifier(actualParam.typeAnnotation.typeAnnotation.typeName)
     ) {
-      const typeId = t.identifier(actualParam.typeAnnotation.typeAnnotation.typeName.name);
+      const typeName = actualParam.typeAnnotation.typeAnnotation.typeName.name;
+      if (TS_UTILITY_TYPES.has(typeName) || typeOnlyNames.has(typeName)) {
+        return;
+      }
+      const typeId = t.identifier(typeName);
       paramTypes.push(typeId);
       paramInfos.push({ name: actualParam.name, isProp, typeId });
     }
@@ -135,24 +206,17 @@ function injectConstructorDeps(classPath: NodePath<t.ClassDeclaration>, isCompon
     )
   );
 
-  if (isComponent) {
-    const hasSuper = ctor.body.body.some(
-      stmt =>
-        t.isExpressionStatement(stmt) &&
-        t.isCallExpression(stmt.expression) &&
-        t.isSuper(stmt.expression.callee)
-    );
-    if (!hasSuper) {
-      ctor.body.body.unshift(t.expressionStatement(t.callExpression(t.super(), [])));
-    }
-  }
-
   const resolveStmts: t.Statement[] = [];
   for (const { name, isProp, typeId } of paramInfos) {
-    const resolveCall = t.callExpression(
-      t.memberExpression(t.identifier('__Injector'), t.identifier('resolve')),
-      [typeId]
-    );
+    const resolveCall = isComponent
+      ? t.callExpression(
+          t.memberExpression(t.thisExpression(), t.identifier('inject')),
+          [typeId]
+        )
+      : t.callExpression(
+          t.memberExpression(t.identifier('__Injector'), t.identifier('resolve')),
+          [typeId]
+        );
     const fallbackExpr = t.logicalExpression('??', t.identifier(name), resolveCall);
     resolveStmts.push(
       t.expressionStatement(

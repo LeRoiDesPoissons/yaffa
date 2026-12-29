@@ -1,4 +1,4 @@
-import { ModuleConstructor, ModuleWithProviders, registerModule } from "../core/module";
+import { ModuleConstructor, ModuleWithProviders, prefixRoutes, registerModule } from "../core/module";
 import { ref } from "../core/reactivity";
 import { ComponentConstructor, Constructor } from "../core/types";
 import { RouterLink } from "./router-link";
@@ -12,6 +12,8 @@ const PROTECTED_ELEMENT_PROPS = new Set([
   'tagName', 'slot', 'hidden', 'dir', 'lang', 'title', 'srcdoc'
 ]);
 
+const MAX_REDIRECT_DEPTH = 10;
+
 function safeDecodeURIComponent(value: string): string {
   try {
     return decodeURIComponent(value);
@@ -22,7 +24,8 @@ function safeDecodeURIComponent(value: string): string {
 
 /**
  * Client-side history router supporting nested `<router-outlet>` views, `:params`,
- * `redirectTo`, `canActivate`/`canDeactivate` guards, `resolve` data loaders, and lazy loading.
+ * `redirectTo`, `canActivate`/`canDeactivate` guards, `resolve` data loaders,
+ * `loadingComponent`/`errorComponent` boundaries, and lazy loading.
  */
 export class RouterService {
   private routes: Route[] = [];
@@ -30,9 +33,16 @@ export class RouterService {
   private links = new Set<RouterLink>();
   private listeners = new Set<RouteListener>();
   private activeChain: MatchedRouteLevel[] = [];
+  private renderedChain: MatchedRouteLevel[] = [];
   private isStarted = false;
   private navigationId = 0;
   private currentRef = ref<RouteSnapshot>({ path: '/', params: {}, query: {}, data: {} });
+  private loadingRef = ref<boolean>(false);
+  private errorRef = ref<unknown>(null);
+  private prefetchedRoutes = new WeakMap<Route, Promise<void>>();
+  private onPopState = () => {
+    void this.handlePopState();
+  };
 
   /** Reactive snapshot of the current route (`path`, `params`, `query`, `data`). */
   public get current(): RouteSnapshot {
@@ -43,12 +53,31 @@ export class RouterService {
     this.currentRef.set(next);
   }
 
-  /** Clears all registered routes and resets active navigation state (used by `TestHarness.reset()`). */
+  /** Reactive loading flag (`true` while async route loaders or resolvers are running). */
+  public get loading(): boolean {
+    return this.loadingRef();
+  }
+
+  /** Reactive error from the last failed navigation (`null` when healthy). */
+  public get error(): unknown {
+    return this.errorRef();
+  }
+
+  /** Clears all registered routes, listeners, and resets active navigation state (used by `TestHarness.reset()`). */
   public reset(): void {
+    if (this.isStarted && typeof window !== 'undefined') {
+      window.removeEventListener('popstate', this.onPopState);
+    }
+    this.isStarted = false;
     this.routes = [];
     this.activeChain = [];
+    this.renderedChain = [];
+    this.listeners.clear();
     this.navigationId = 0;
+    this.prefetchedRoutes = new WeakMap();
     this.currentRef.set({ path: '/', params: {}, query: {}, data: {} });
+    this.loadingRef.set(false);
+    this.errorRef.set(null);
   }
 
   /** Subscribes to route snapshot changes; immediately invokes `listener` with the current snapshot. */
@@ -72,19 +101,29 @@ export class RouterService {
   }
 
   public init() {
+    if (typeof window === 'undefined') return;
     if (!this.isStarted) {
       this.isStarted = true;
-      window.addEventListener('popstate', () => {
-        void this.handlePopState();
-      });
+      window.addEventListener('popstate', this.onPopState);
     }
     void this.resolveLocation();
   }
 
   private async handlePopState() {
-    const canLeave = await this.runDeactivateGuards();
-    if (!canLeave) return;
-    await this.resolveLocation();
+    const navId = ++this.navigationId;
+    const outcome = await this.runDeactivateGuards(navId);
+    if (navId !== this.navigationId || !outcome.allow) return;
+    if (outcome.redirectTo) {
+      await this.resolveLocation({
+        targetUrl: outcome.redirectTo,
+        historyMode: 'replace',
+        scrollToTop: true,
+        navId,
+        redirectDepth: 1
+      });
+      return;
+    }
+    await this.resolveLocation({ navId });
   }
 
   public registerOutlet(outlet: RouterOutlet) {
@@ -112,28 +151,31 @@ export class RouterService {
     return `${cleanBase}${cleanSeg}`;
   }
 
-  private async runDeactivateGuards(): Promise<boolean> {
-    for (let i = this.activeChain.length - 1; i >= 0; i--) {
-      const guard = this.activeChain[i].route.canDeactivate;
+  private async runDeactivateGuards(navId: number): Promise<{ allow: boolean; redirectTo?: string }> {
+    for (let i = this.renderedChain.length - 1; i >= 0; i--) {
+      const guard = this.renderedChain[i].route.canDeactivate;
       if (guard) {
         const outlet = Array.from(this.outlets).find(o => o.depth === i);
         const child = outlet?.firstElementChild as (Element & { __proxy?: unknown }) | null;
         const activeComponent = child?.__proxy ?? child ?? null;
         const verdict = await guard(activeComponent, this.current);
-        if (verdict === false) return false;
+        if (navId !== this.navigationId) return { allow: false };
+        if (verdict === false) return { allow: false };
         if (typeof verdict === 'string') {
-          await this.navigate(verdict as RegisteredRoutePath, true);
-          return false;
+          return { allow: true, redirectTo: verdict };
         }
       }
     }
-    return true;
+    return { allow: true };
   }
 
   /** Builds a relative URL string by applying optional `query` parameters (with optional merge against current URL). */
   public buildUrl(to: RegisteredRoutePath, query?: QueryParams, mergeQuery = false): string {
     const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
     const url = new URL(to, baseOrigin);
+    if (url.origin !== baseOrigin) {
+      return to;
+    }
 
     if (mergeQuery && typeof window !== 'undefined') {
       const existing = new URLSearchParams(window.location.search);
@@ -159,31 +201,46 @@ export class RouterService {
 
   /**
    * Navigates to `to`, running `canDeactivate`, `canActivate`, and `resolve` before updating browser history.
-   *
-   * @param to Target path (may include inline query string).
-   * @param optionsOrReplace Either a `replace` boolean or {@link NavigateOptions} with `query`, `replace`, and `mergeQuery`.
-   * @example
-   * ```ts
-   * Router.navigate('/tasks', { query: { filter: 'active', page: 2 } });
-   * ```
    */
   public async navigate(to: RegisteredRoutePath, optionsOrReplace: boolean | NavigateOptions = false) {
+    if (typeof window === 'undefined') return;
+
     const options: NavigateOptions =
       typeof optionsOrReplace === 'boolean' ? { replace: optionsOrReplace } : optionsOrReplace;
+
+    const checkUrl = new URL(to, window.location.origin);
+    if (checkUrl.origin !== window.location.origin) {
+      return;
+    }
+
     const targetUrl =
       options.query || options.mergeQuery
         ? this.buildUrl(to, options.query, options.mergeQuery)
         : to;
 
-    if (targetUrl === window.location.pathname + window.location.search) return;
+    const isSameUrl = targetUrl === window.location.pathname + window.location.search;
+    if (isSameUrl && this.errorRef() === null) return;
 
-    const canLeave = await this.runDeactivateGuards();
-    if (!canLeave) return;
+    const navId = ++this.navigationId;
+    const outcome = await this.runDeactivateGuards(navId);
+    if (navId !== this.navigationId || !outcome.allow) return;
+
+    if (outcome.redirectTo) {
+      await this.resolveLocation({
+        targetUrl: outcome.redirectTo,
+        historyMode: 'replace',
+        scrollToTop: true,
+        navId,
+        redirectDepth: 1
+      });
+      return;
+    }
 
     await this.resolveLocation({
       targetUrl,
       historyMode: options.replace ? 'replace' : 'push',
-      scrollToTop: true
+      scrollToTop: true,
+      navId
     });
   }
 
@@ -191,8 +248,19 @@ export class RouterService {
     targetUrl?: string;
     historyMode?: 'push' | 'replace' | 'none';
     scrollToTop?: boolean;
+    navId?: number;
+    redirectDepth?: number;
   }) {
-    const navId = ++this.navigationId;
+    if (typeof window === 'undefined') return;
+
+    const navId = options?.navId ?? ++this.navigationId;
+    const redirectDepth = options?.redirectDepth ?? 0;
+    if (redirectDepth > MAX_REDIRECT_DEPTH) {
+      this.loadingRef.set(false);
+      this.errorRef.set(new Error('[yaffa/router] Redirect loop detected'));
+      return;
+    }
+
     const historyMode = options?.historyMode ?? 'none';
     const scrollToTop = options?.scrollToTop ?? false;
 
@@ -212,13 +280,15 @@ export class RouterService {
     if (redirectLevel && redirectLevel.route.redirectTo) {
       const target = redirectLevel.route.redirectTo.replace(
         /:([a-zA-Z0-9_]+)/g,
-        (_, key) => redirectLevel.params[key] ?? ''
+        (_, key) => encodeURIComponent(redirectLevel.params[key] ?? '')
       );
       if (target === pathname + url.search) return;
       await this.resolveLocation({
         targetUrl: target,
-        historyMode: 'replace',
-        scrollToTop
+        historyMode: historyMode === 'push' ? 'push' : 'replace',
+        scrollToTop,
+        navId,
+        redirectDepth: redirectDepth + 1
       });
       return;
     }
@@ -226,83 +296,125 @@ export class RouterService {
     const mergedParams = chain.reduce((acc, lvl) => ({ ...acc, ...lvl.params }), {});
     const snapshot: RouteSnapshot = { path: pathname, params: mergedParams, query, data: {} };
 
-    for (const level of chain) {
-      if (level.route.canActivate) {
-        const verdict = await level.route.canActivate(snapshot);
-        if (navId !== this.navigationId) return;
-        if (verdict === false) return;
-        if (typeof verdict === 'string') {
-          await this.resolveLocation({
-            targetUrl: verdict,
-            historyMode: 'replace',
-            scrollToTop
-          });
-          return;
-        }
-      }
-      if (level.route.loadComponent) {
-        const loaded = await level.route.loadComponent();
-        if (navId !== this.navigationId) return;
-        if (!level.route.component && loaded) {
-          if (typeof loaded === 'function' || typeof loaded === 'string') {
-            level.route.component = loaded as Constructor | string;
-          } else if (typeof loaded === 'object' && 'default' in (loaded as Record<string, unknown>)) {
-            level.route.component = (loaded as { default: Constructor | string }).default;
-          }
-        }
-      }
-      if (level.route.resolve) {
-        const resolvedData: Record<string, unknown> = {};
-        for (const [key, resolver] of Object.entries(level.route.resolve)) {
-          resolvedData[key] = await resolver(snapshot);
+    const hasAsyncWork = chain.some(
+      lvl => Boolean(lvl.route.canActivate || lvl.route.loadComponent || lvl.route.loadModule || lvl.route.resolve)
+    );
+    if (hasAsyncWork) {
+      this.loadingRef.set(true);
+      this.errorRef.set(null);
+    }
+
+    try {
+      // 1. Run canActivate guards BEFORE swapping outlets to loadingComponent
+      for (const level of chain) {
+        if (level.route.canActivate) {
+          const verdict = await level.route.canActivate(snapshot);
           if (navId !== this.navigationId) return;
+          if (verdict === false) {
+            this.loadingRef.set(false);
+            return;
+          }
+          if (typeof verdict === 'string') {
+            this.loadingRef.set(false);
+            await this.resolveLocation({
+              targetUrl: verdict,
+              historyMode: historyMode === 'push' ? 'push' : 'replace',
+              scrollToTop,
+              navId,
+              redirectDepth: redirectDepth + 1
+            });
+            return;
+          }
         }
-        snapshot.data = { ...snapshot.data, ...resolvedData };
       }
-    }
 
-    const lazyLevel = chain.find(lvl => lvl.route.loadModule && !lvl.route.children);
-    if (lazyLevel && lazyLevel.route.loadModule) {
-      const modExports = await lazyLevel.route.loadModule();
+      // 2. Render loadingComponent placeholders while loaders/resolvers execute
+      const componentLevels = chain.filter(
+        lvl => Boolean(lvl.route.component || lvl.route.loadComponent || lvl.route.loadingComponent)
+      );
+      componentLevels.forEach((lvl, depth) => {
+        if (lvl.route.loadingComponent) {
+          this.renderTagIntoDepth(depth, lvl.route.loadingComponent, {});
+        }
+      });
+
+      // 3. Load lazy components and run data resolvers
+      for (const level of chain) {
+        if (level.route.loadComponent) {
+          const loaded = await level.route.loadComponent();
+          if (navId !== this.navigationId) return;
+          if (!level.route.component && loaded) {
+            if (typeof loaded === 'function' || typeof loaded === 'string') {
+              level.route.component = loaded as Constructor | string;
+            } else if (typeof loaded === 'object' && 'default' in (loaded as Record<string, unknown>)) {
+              level.route.component = (loaded as { default: Constructor | string }).default;
+            }
+          }
+        }
+        if (level.route.resolve) {
+          const resolvedData: Record<string, unknown> = {};
+          for (const [key, resolver] of Object.entries(level.route.resolve)) {
+            resolvedData[key] = await resolver(snapshot);
+            if (navId !== this.navigationId) return;
+          }
+          snapshot.data = { ...snapshot.data, ...resolvedData };
+        }
+      }
+
+      // 4. Load lazy modules inside the same try/catch so loading/error boundaries apply
+      const lazyLevel = chain.find(lvl => lvl.route.loadModule && !lvl.route.children);
+      if (lazyLevel && lazyLevel.route.loadModule) {
+        const modExports = await lazyLevel.route.loadModule();
+        if (navId !== this.navigationId) return;
+        const ModOrWrapper: Constructor | ModuleWithProviders | undefined =
+          (modExports.default as Constructor | ModuleWithProviders | undefined) ||
+          (Object.values(modExports).find((exp: unknown) => {
+            if (typeof exp === 'function') {
+              return Boolean((exp as ModuleConstructor).__moduleMeta);
+            }
+            if (typeof exp === 'object' && exp !== null) {
+              const candidate = exp as Partial<ModuleWithProviders>;
+              return Boolean(candidate.ngModule && candidate.basePath !== undefined);
+            }
+            return false;
+          }) as Constructor | ModuleWithProviders | undefined);
+
+        if (ModOrWrapper) {
+          const rawMod = 'ngModule' in ModOrWrapper ? ModOrWrapper.ngModule : ModOrWrapper;
+          const extraBase = 'ngModule' in ModOrWrapper ? ModOrWrapper.basePath || '' : '';
+          const prefix = this.joinPaths(lazyLevel.route.path, extraBase);
+          const subMeta = (rawMod as ModuleConstructor).__moduleMeta;
+
+          if (subMeta) {
+            const prefixedRoutes = prefixRoutes(subMeta.routes || [], prefix);
+            registerModule(ModOrWrapper, '', { registerRoutes: false });
+            const lazyIdx = this.routes.indexOf(lazyLevel.route);
+            if (lazyIdx !== -1) {
+              this.routes.splice(lazyIdx, 1, ...prefixedRoutes);
+            } else {
+              this.routes.push(...prefixedRoutes);
+            }
+            lazyLevel.route.loadModule = undefined;
+            await this.resolveLocation({ ...options, navId, redirectDepth: redirectDepth + 1 });
+            return;
+          }
+        }
+      }
+    } catch (err: unknown) {
       if (navId !== this.navigationId) return;
-      const ModOrWrapper: Constructor | ModuleWithProviders | undefined =
-        (modExports.default as Constructor | ModuleWithProviders | undefined) ||
-        (Object.values(modExports).find((exp: unknown) => {
-          if (typeof exp === 'function') {
-            return Boolean((exp as ModuleConstructor).__moduleMeta);
-          }
-          if (typeof exp === 'object' && exp !== null) {
-            const candidate = exp as Partial<ModuleWithProviders>;
-            return Boolean(candidate.ngModule && candidate.basePath !== undefined);
-          }
-          return false;
-        }) as Constructor | ModuleWithProviders | undefined);
-
-      if (ModOrWrapper) {
-        const rawMod = 'ngModule' in ModOrWrapper ? ModOrWrapper.ngModule : ModOrWrapper;
-        const extraBase = 'ngModule' in ModOrWrapper ? ModOrWrapper.basePath || '' : '';
-        const prefix = this.joinPaths(lazyLevel.route.path, extraBase);
-
-        const subMeta = (rawMod as ModuleConstructor).__moduleMeta;
-        if (subMeta) {
-          const prefixedRoutes: Route[] = (subMeta.routes || []).map((r: Route) => ({
-            ...r,
-            path: this.joinPaths(prefix, r.path)
-          }));
-          subMeta.routes = [];
-          registerModule(ModOrWrapper);
-          const lazyIdx = this.routes.indexOf(lazyLevel.route);
-          if (lazyIdx !== -1) {
-            this.routes.splice(lazyIdx, 1, ...prefixedRoutes);
-          } else {
-            this.routes.push(...prefixedRoutes);
-          }
-          lazyLevel.route.loadModule = undefined;
-          await this.resolveLocation(options);
+      this.loadingRef.set(false);
+      this.errorRef.set(err);
+      for (let d = chain.length - 1; d >= 0; d--) {
+        if (chain[d].route.errorComponent) {
+          this.renderTagIntoDepth(Math.min(d, 0), chain[d].route.errorComponent!, { error: err });
           return;
         }
       }
+      throw err;
     }
+
+    this.loadingRef.set(false);
+    this.errorRef.set(null);
 
     if (historyMode === 'push' && options?.targetUrl) {
       window.history.pushState({}, '', options.targetUrl);
@@ -312,6 +424,7 @@ export class RouterService {
 
     this.current = snapshot;
     this.activeChain = chain;
+    this.renderedChain = chain.filter(lvl => Boolean(lvl.route.component));
 
     const titleLevel = [...chain].reverse().find(lvl => Boolean(lvl.route.title));
     if (titleLevel?.route.title && typeof document !== 'undefined') {
@@ -320,7 +433,11 @@ export class RouterService {
 
     this.links.forEach(link => link.syncActive(pathname));
     const sortedOutlets = Array.from(this.outlets).sort((a, b) => a.depth - b.depth);
-    sortedOutlets.forEach(outlet => this.renderOutlet(outlet));
+    sortedOutlets.forEach(outlet => {
+      if (this.outlets.has(outlet)) {
+        this.renderOutlet(outlet);
+      }
+    });
     this.listeners.forEach(listener => listener(this.current));
 
     if (scrollToTop && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -350,8 +467,13 @@ export class RouterService {
         hasChildren || isLazyModule || route.pathMatch === 'prefix';
 
       const normalizedPattern = regexStr === '/' ? '/' : regexStr.replace(/\/$/, '');
-      const suffix = isPrefixMatch ? '(?:/.*)?$' : '/?$';
-      const match = pathname.match(new RegExp(`^${normalizedPattern}${suffix}`));
+      const pattern =
+        normalizedPattern === '/'
+          ? isPrefixMatch
+            ? '^/.*$'
+            : '^/$'
+          : `^${normalizedPattern}${isPrefixMatch ? '(?:/.*)?$' : '/?$'}`;
+      const match = pathname.match(new RegExp(pattern));
 
       if (match) {
         const params: Record<string, string> = {};
@@ -364,7 +486,7 @@ export class RouterService {
         if (hasChildren) {
           const childChain = this.matchRouteTree(pathname, route.children!, fullPattern);
           if (childChain) {
-            return route.component ? [currentLevel, ...childChain] : childChain;
+            return [currentLevel, ...childChain];
           }
         } else {
           return [currentLevel];
@@ -390,7 +512,7 @@ export class RouterService {
   }
 
   private renderOutlet(outlet: RouterOutlet) {
-    const level = this.activeChain[outlet.depth];
+    const level = this.renderedChain[outlet.depth];
     const comp = level?.route.component;
     const tag = typeof comp === 'function' ? (comp as ComponentConstructor).__selector : comp;
 
@@ -412,5 +534,58 @@ export class RouterService {
     outlet.innerHTML = '';
     outlet.appendChild(el);
     outlet.currentTag = tag;
+  }
+
+  private renderTagIntoDepth(depth: number, comp: Constructor | string, props: Record<string, unknown>) {
+    const tag = typeof comp === 'function' ? (comp as ComponentConstructor).__selector : comp;
+    if (!tag) return;
+    for (const outlet of this.outlets) {
+      if (outlet.depth === depth) {
+        const el = document.createElement(tag);
+        this.assignRouteProps(el, props);
+        outlet.innerHTML = '';
+        outlet.appendChild(el);
+        outlet.currentTag = tag;
+      }
+    }
+  }
+
+  /**
+   * Prefetches any lazy `loadComponent` or `loadModule` chunks matching `path`
+   * (used by `<router-link prefetch="hover">`).
+   */
+  public async prefetch(path: string): Promise<void> {
+    const cleanPath = (path || '/').split('?')[0].split('#')[0];
+    const matched = this.matchRouteTree(cleanPath, this.routes);
+    if (!matched) return;
+    for (const level of matched) {
+      const route = level.route;
+      if (this.prefetchedRoutes.has(route)) continue;
+      if (route.loadComponent && !route.component) {
+        const p = Promise.resolve()
+          .then(() => route.loadComponent!())
+          .then(loaded => {
+            if (typeof loaded === 'function' || typeof loaded === 'string') {
+              route.component = loaded as Constructor | string;
+            } else if (loaded && typeof loaded === 'object' && 'default' in loaded) {
+              route.component = (loaded as { default: Constructor | string }).default;
+            }
+          })
+          .catch(() => {
+            this.prefetchedRoutes.delete(route);
+          });
+        this.prefetchedRoutes.set(route, p);
+        await p;
+      } else if (route.loadModule) {
+        const p = Promise.resolve()
+          .then(() => route.loadModule!())
+          .then(() => undefined)
+          .catch(() => {
+            this.prefetchedRoutes.delete(route);
+          });
+        this.prefetchedRoutes.set(route, p);
+        await p;
+      }
+    }
   }
 }

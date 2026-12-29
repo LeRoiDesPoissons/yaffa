@@ -126,6 +126,12 @@ export function activate(context: vscode.ExtensionContext) {
           if (item.insertText) {
             ci.insertText = new vscode.SnippetString(item.insertText);
           }
+          if (item.replaceStart !== undefined && item.replaceEnd !== undefined) {
+            ci.range = new vscode.Range(
+              document.positionAt(item.replaceStart),
+              document.positionAt(item.replaceEnd)
+            );
+          }
           return ci;
         });
       }
@@ -177,6 +183,12 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }),
     vscode.workspace.onDidCloseTextDocument(doc => {
+      const key = doc.uri.toString();
+      const pending = timers.get(key);
+      if (pending) {
+        clearTimeout(pending);
+        timers.delete(key);
+      }
       if (doc.languageId === 'html') {
         diagnosticCollection.delete(doc.uri);
       } else if (doc.uri.fsPath.endsWith('.ts')) {

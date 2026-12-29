@@ -60,4 +60,13 @@ export interface Route {
    * Nested child routes rendered into a child `<router-outlet>`.
    */
   children?: Route[];
+  /**
+   * Optional component (or tag selector) displayed in `<router-outlet>` while lazy loaders or resolvers are pending.
+   */
+  loadingComponent?: Constructor | string;
+  /**
+   * Optional component (or tag selector) displayed in `<router-outlet>` if a route loader, guard, or resolver throws.
+   * Receives `error` as a property binding.
+   */
+  errorComponent?: Constructor | string;
 }

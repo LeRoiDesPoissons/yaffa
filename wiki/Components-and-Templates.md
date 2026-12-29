@@ -155,3 +155,98 @@ export class PillComponent {
   }
 }
 ```
+
+
+## Directives (`@Directive` & `use:<name>`)
+
+Attach reusable DOM behaviors to any element without wrapper components:
+
+```html
+<div use:clickOutside="closeMenu" use:trapFocus="isOpen">
+  <input use:autofocus type="text" />
+  <button use:tooltip="'Save changes'">Save</button>
+</div>
+```
+
+Built-in directives: `clickOutside`, `tooltip`, `autofocus`, `trapFocus`, and `intersectionObserver`.
+
+Create custom directives with `@Directive({ name })` or `registerDirective(name, fn)`:
+
+```ts
+import { Directive } from '@leroidespoissons/yaffa/core';
+
+@Directive({ name: 'highlight' })
+export class HighlightDirective {
+  onMount(el: HTMLElement, color: string) {
+    el.style.backgroundColor = color || 'yellow';
+  }
+  onUpdate(el: HTMLElement, color: string) {
+    el.style.backgroundColor = color || 'yellow';
+  }
+}
+```
+
+
+## Extended Control Flow (`*else-if`, `*switch`, `*empty`)
+
+```html
+<!-- Chained conditionals -->
+<p *if="status === 'loading'">Loading...</p>
+<p *else-if="status === 'error'">Something went wrong</p>
+<p *else>Ready</p>
+
+<!-- Switch / Case / Default -->
+<div *switch="role">
+  <span *case="'admin'">Administrator</span>
+  <span *case="'editor'">Editor</span>
+  <span *default>Viewer</span>
+</div>
+
+<!-- *for with *empty fallback -->
+<ul>
+  <li *for="item of items; trackBy: item.id">{{ item.name }}</li>
+  <li *empty>No items found.</li>
+</ul>
+```
+
+
+## Built-in Modal & Tooltip (`<modal-dialog>`, `<tooltip-overlay>`)
+
+Both elements portal their overlay UI into `document.body` so they escape Shadow DOM and `overflow: hidden` containers:
+
+```html
+<tooltip-overlay text="Opens confirmation dialog">
+  <button @click="showModal = true">Delete</button>
+</tooltip-overlay>
+
+<modal-dialog [open]="showModal" title="Confirm Delete" @close="showModal = false">
+  <p>Are you sure you want to delete this item?</p>
+</modal-dialog>
+```
+
+
+## Shared Constructable Stylesheets (`adoptedStyleSheets`)
+
+Share global theme tokens or utility CSS across every Shadow DOM component without duplicating `<style>` tags:
+
+```ts
+import { createStyleSheet, registerSharedStyles } from '@leroidespoissons/yaffa/core';
+
+const theme = createStyleSheet(`
+  :host { font-family: system-ui, sans-serif; }
+  .btn { padding: 6px 12px; border-radius: 6px; }
+`);
+
+registerSharedStyles(theme);
+```
+
+
+## Deferred Rendering (`*defer`)
+
+Defer mounting below-the-fold or heavy components until `viewport`, `idle`, or `interaction`:
+
+```html
+<analytics-chart *defer="viewport"></analytics-chart>
+<activity-feed *defer="idle"></activity-feed>
+<rich-editor *defer="interaction"></rich-editor>
+```

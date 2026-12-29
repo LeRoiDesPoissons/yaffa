@@ -1,3 +1,4 @@
+import { batch } from "./reactive-context";
 import { ref } from "./ref";
 import { ResourceState } from "./types";
 
@@ -34,20 +35,33 @@ export function resource<T>(
     }
     const nextController = new AbortController();
     controller = nextController;
-    loading.set(true);
-    error.set(null);
+    batch(() => {
+      error.set(null);
+      loading.set(true);
+    });
+
+    if (nextController.signal.aborted) return;
 
     try {
       const result = await fetcher(nextController.signal);
-      if (!nextController.signal.aborted) {
-        data.set(result);
+      if (!nextController.signal.aborted && controller === nextController) {
+        controller = null;
+        batch(() => {
+          data.set(result);
+          loading.set(false);
+        });
       }
     } catch (err: unknown) {
-      if (!nextController.signal.aborted) {
-        error.set(err);
+      if (!nextController.signal.aborted && controller === nextController) {
+        controller = null;
+        batch(() => {
+          error.set(err);
+          loading.set(false);
+        });
       }
     } finally {
       if (controller === nextController) {
+        controller = null;
         loading.set(false);
       }
     }

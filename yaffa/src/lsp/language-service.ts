@@ -27,6 +27,8 @@ export interface YaffaCompletionItem {
   detail?: string;
   documentation?: string;
   insertText?: string;
+  replaceStart?: number;
+  replaceEnd?: number;
 }
 
 export interface YaffaDefinitionLocation {
@@ -42,7 +44,7 @@ export interface YaffaDiagnostic {
   severity: 'error' | 'warning';
 }
 
-const BUILTIN_TAGS = new Set(['router-outlet', 'router-link', 'slot']);
+const BUILTIN_TAGS = new Set(['router-outlet', 'router-link', 'slot', 'modal-dialog', 'tooltip-overlay', 'error-boundary', 'suspense-boundary']);
 
 const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
   {
@@ -56,8 +58,50 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
     label: '*else',
     kind: 'directive',
     detail: 'Yaffa conditional fallback',
-    documentation: 'Renders when the immediately preceding `*if` sibling evaluates to falsy.\n\n**Example**\n```html\n<div *if="user">{{ user.name }}</div>\n<div *else>Guest</div>\n```',
+    documentation: 'Renders when the immediately preceding `*if` / `*else-if` sibling evaluates to falsy.\n\n**Example**\n```html\n<div *if="user">{{ user.name }}</div>\n<div *else>Guest</div>\n```',
     insertText: '*else'
+  },
+  {
+    label: '*else-if',
+    kind: 'directive',
+    detail: 'Yaffa chained conditional',
+    documentation: 'Chains an additional condition after `*if` or another `*else-if`.\n\n**Example**\n```html\n<p *if="status === \'loading\'">Loading...</p>\n<p *else-if="status === \'error\'">Failed</p>\n<p *else>Ready</p>\n```',
+    insertText: '*else-if="$1"'
+  },
+  {
+    label: '*switch',
+    kind: 'directive',
+    detail: 'Yaffa switch container',
+    documentation: 'Matches child `*case` / `*default` elements against an expression.\n\n**Example**\n```html\n<div *switch="status">\n  <span *case="\'ok\'">Done</span>\n  <span *default>Pending</span>\n</div>\n```',
+    insertText: '*switch="$1"'
+  },
+  {
+    label: '*case',
+    kind: 'directive',
+    detail: 'Yaffa switch case',
+    documentation: 'Renders inside a `*switch` container when the switch expression equals this value.',
+    insertText: '*case="$1"'
+  },
+  {
+    label: '*default',
+    kind: 'directive',
+    detail: 'Yaffa switch default',
+    documentation: 'Fallback branch inside a `*switch` container when no `*case` matches.',
+    insertText: '*default'
+  },
+  {
+    label: '*empty',
+    kind: 'directive',
+    detail: 'Yaffa *for empty fallback',
+    documentation: 'Renders immediately after a `*for` sibling when the iterated list is empty.\n\n**Example**\n```html\n<li *for="item of items">{{ item }}</li>\n<li *empty>No items yet</li>\n```',
+    insertText: '*empty'
+  },
+  {
+    label: '*defer',
+    kind: 'directive',
+    detail: 'Yaffa deferred rendering',
+    documentation: 'Defers mounting this element until `viewport`, `idle`, or `interaction`.\n\n**Example**\n```html\n<heavy-chart *defer="viewport"></heavy-chart>\n```',
+    insertText: '*defer="$1"'
   },
   {
     label: '*for',
@@ -93,6 +137,62 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
     detail: 'Yaffa reactive form binding',
     documentation: 'Two-way binds an `<input>`, `<select>`, or checkbox to a `FormField` (syncs both user input and programmatic `setValue()`/`reset()`/`markAllAsTouched()`).\n\n**Example**\n```html\n<input [formControl]="taskForm.controls.title" />\n```',
     insertText: '[formControl]="$1"'
+  },
+  {
+    label: '[(value)]',
+    kind: 'directive',
+    detail: 'Yaffa two-way binding',
+    documentation: 'Two-way binds a component property to a native input/select or a child `@Model()` property.\n\n**Example**\n```html\n<input [(value)]="searchQuery" />\n<search-box [(value)]="searchQuery"></search-box>\n```',
+    insertText: '[(value)]="$1"'
+  },
+  {
+    label: '[(checked)]',
+    kind: 'directive',
+    detail: 'Yaffa two-way checkbox binding',
+    documentation: 'Two-way binds a boolean component property to a checkbox `checked` state.\n\n**Example**\n```html\n<input type="checkbox" [(checked)]="isDone" />\n```',
+    insertText: '[(checked)]="$1"'
+  },
+  {
+    label: '#ref',
+    kind: 'directive',
+    detail: 'Yaffa template reference',
+    documentation: 'Registers an element or child component reference accessible via `@ViewChild(\'refName\')`.\n\n**Example**\n```html\n<input #searchInput type="text" />\n```',
+    insertText: '#$1'
+  },
+  {
+    label: 'use:clickOutside',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Invokes a handler when a click occurs outside this element (Shadow DOM aware).\n\n**Example**\n```html\n<div use:clickOutside="closeMenu">...</div>\n```',
+    insertText: 'use:clickOutside="$1"'
+  },
+  {
+    label: 'use:tooltip',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Shows a floating tooltip on hover/focus rendered in `document.body`.\n\n**Example**\n```html\n<button use:tooltip="\'Delete task\'">Delete</button>\n```',
+    insertText: 'use:tooltip="$1"'
+  },
+  {
+    label: 'use:autofocus',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Automatically focuses the element when mounted.\n\n**Example**\n```html\n<input use:autofocus type="text" />\n```',
+    insertText: 'use:autofocus'
+  },
+  {
+    label: 'use:trapFocus',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Traps Tab / Shift+Tab keyboard focus inside this element while active.\n\n**Example**\n```html\n<div use:trapFocus="isModalOpen">...</div>\n```',
+    insertText: 'use:trapFocus="$1"'
+  },
+  {
+    label: 'use:intersectionObserver',
+    kind: 'directive',
+    detail: 'Built-in Yaffa directive',
+    documentation: 'Observes element visibility with `IntersectionObserver`.\n\n**Example**\n```html\n<section use:intersectionObserver="onVisible">...</section>\n```',
+    insertText: 'use:intersectionObserver="$1"'
   }
 ];
 
@@ -110,6 +210,13 @@ const ROUTER_LINK_ATTRS: YaffaCompletionItem[] = [
     detail: 'RegisteredRoutePath',
     documentation: 'Dynamic route path expression (typechecked against registered routes).\n\n**Example**\n```html\n<router-link [to]="\'/tasks/\' + task.id">{{ task.title }}</router-link>\n```',
     insertText: '[to]="$1"'
+  },
+  {
+    label: 'prefetch',
+    kind: 'property',
+    detail: `'hover'`,
+    documentation: 'Prefetches lazy route chunks on hover or focus.\n\n**Example**\n```html\n<router-link to="/analytics" prefetch="hover">Analytics</router-link>\n```',
+    insertText: 'prefetch="hover"'
   },
   {
     label: '[query]',
@@ -183,7 +290,18 @@ function buildLocalsPreamble(locals: LoopLocal[]): { prefix: string; suffix: str
 }
 
 function normalizeFsPath(p: string): string {
-  return path.resolve(p).replace(/\\/g, '/');
+  const resolved = path.resolve(p).replace(/\\/g, '/');
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function resolveDefaultLibFile(opts: ts.CompilerOptions): string {
+  const bundledDir = path.join(__dirname, 'ts-lib');
+  const libName = ts.getDefaultLibFileName(opts);
+  const bundledPath = path.join(bundledDir, libName);
+  if (fs.existsSync(bundledPath)) {
+    return bundledPath;
+  }
+  return ts.getDefaultLibFilePath(opts);
 }
 
 export class YaffaLanguageService {
@@ -275,7 +393,7 @@ export class YaffaLanguageService {
       },
       getCurrentDirectory: () => this.projectRoot,
       getCompilationSettings: () => compilerOptions,
-      getDefaultLibFileName: (opts) => ts.getDefaultLibFilePath(opts),
+      getDefaultLibFileName: (opts) => resolveDefaultLibFile(opts),
       fileExists: (fileName) => {
         const norm = normalizeFsPath(fileName);
         return this.virtualFiles.has(norm) || this.openDiskOverrides.has(norm) || ts.sys.fileExists(fileName);
@@ -367,12 +485,43 @@ export class YaffaLanguageService {
           end: ctx.end
         };
       }
+      if (tagLower === 'modal-dialog') {
+        return {
+          markdown: '```ts\nclass YaffaModalElement extends HTMLElement\n```\n\nBuilt-in `<modal-dialog>` portal component rendered in `document.body`. Supports `[open]`, `title` / `[title]`, `[closeOnBackdrop]`, and `@close`.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
+      if (tagLower === 'tooltip-overlay') {
+        return {
+          markdown: '```ts\nclass YaffaTooltipElement extends HTMLElement\n```\n\nBuilt-in `<tooltip-overlay>` portal component rendered in `document.body` on hover/focus. Supports `text` / `[text]`.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
+      if (tagLower === 'error-boundary') {
+        return {
+          markdown: '```ts\nclass YaffaErrorBoundaryElement extends HTMLElement\n```\n\nBuilt-in `<error-boundary>` catching template and lifecycle errors in its subtree. Supports `fallback`, `<div slot="fallback">`, `@error`, and `reset()`.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
+      if (tagLower === 'suspense-boundary') {
+        return {
+          markdown: '```ts\nclass YaffaSuspenseElement extends HTMLElement\n```\n\nBuilt-in `<suspense-boundary>` coordinating loading and error states across `[resources]`, `[loading]`, and `[error]`, with `fallback` and `error` slots.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
       const target = this.index.components.get(tagLower);
       if (!target) return null;
       const lines = [`\`\`\`ts\n@Component({ selector: '${target.selector}' })\nclass ${target.className}\n\`\`\``];
       if (target.jsdoc) lines.push(target.jsdoc);
       if (target.props.length > 0) {
         lines.push('**Inputs (`@Prop`)**: ' + target.props.map(p => `\`[${p.name}]: ${p.typeText}\``).join(', '));
+      }
+      if (target.models.length > 0) {
+        lines.push('**Two-Way Models (`@Model`)**: ' + target.models.map(m => `\`[(${m.name})]: ${m.typeText}\``).join(', '));
       }
       if (target.emits.length > 0) {
         lines.push('**Outputs (`@Emit`)**: ' + target.emits.map(e => `\`@${e.name}\``).join(', '));
@@ -433,6 +582,12 @@ export class YaffaLanguageService {
         if (emit) {
           const md = [`\`\`\`ts\n@Emit() ${emit.name}: ${emit.typeText}\n\`\`\``];
           if (emit.jsdoc) md.push(emit.jsdoc);
+          return { markdown: md.join('\n\n'), start: ctx.start, end: ctx.end };
+        }
+        const model = target.models.find(m => m.name === cleanProp);
+        if (model) {
+          const md = [`\`\`\`ts\n@Model() ${model.name}: ${model.typeText}\n\`\`\``];
+          if (model.jsdoc) md.push(model.jsdoc);
           return { markdown: md.join('\n\n'), start: ctx.start, end: ctx.end };
         }
       }
@@ -499,6 +654,30 @@ export class YaffaLanguageService {
           kind: 'component',
           detail: 'Native Shadow DOM content projection',
           documentation: 'Projects light-DOM children into the component Shadow DOM (default or named `slot`).\n\n**Example**\n```html\n<slot name="header"></slot>\n```'
+        },
+        {
+          label: 'modal-dialog',
+          kind: 'component',
+          detail: 'Built-in body-portaled modal dialog',
+          documentation: 'Renders a modal dialog in `document.body` escaping Shadow DOM.\n\n**Example**\n```html\n<modal-dialog [open]="showModal" title="Confirm" @close="showModal = false">...</modal-dialog>\n```'
+        },
+        {
+          label: 'tooltip-overlay',
+          kind: 'component',
+          detail: 'Built-in body-portaled tooltip',
+          documentation: 'Renders a floating tooltip in `document.body` on hover/focus.\n\n**Example**\n```html\n<tooltip-overlay text="More info"><button>?</button></tooltip-overlay>\n```'
+        },
+        {
+          label: 'error-boundary',
+          kind: 'component',
+          detail: 'Built-in subtree error boundary',
+          documentation: 'Catches mount/update errors from descendant components and renders fallback UI.\n\n**Example**\n```html\n<error-boundary fallback="Failed to load"><widget-el></widget-el></error-boundary>\n```'
+        },
+        {
+          label: 'suspense-boundary',
+          kind: 'component',
+          detail: 'Built-in async resource boundary',
+          documentation: 'Coordinates loading and error slots across one or more `resource()` handles.\n\n**Example**\n```html\n<suspense-boundary [resources]="[res]"><p slot="fallback">Loading...</p></suspense-boundary>\n```'
         }
       );
       return items;
@@ -510,6 +689,31 @@ export class YaffaLanguageService {
         items.push(...ROUTER_LINK_ATTRS);
       } else if (ctx.tagName === 'slot') {
         items.push(...SLOT_ATTRS);
+      } else if (ctx.tagName === 'modal-dialog') {
+        items.push(
+          { label: '[open]', kind: 'property', detail: 'boolean', insertText: '[open]="$1"' },
+          { label: 'title', kind: 'property', detail: 'string', insertText: 'title="$1"' },
+          { label: '[title]', kind: 'property', detail: 'string', insertText: '[title]="$1"' },
+          { label: '[closeOnBackdrop]', kind: 'property', detail: 'boolean', insertText: '[closeOnBackdrop]="$1"' },
+          { label: '@close', kind: 'event', detail: 'CustomEvent', insertText: '@close="$1"' }
+        );
+      } else if (ctx.tagName === 'tooltip-overlay') {
+        items.push(
+          { label: 'text', kind: 'property', detail: 'string', insertText: 'text="$1"' },
+          { label: '[text]', kind: 'property', detail: 'string', insertText: '[text]="$1"' }
+        );
+      } else if (ctx.tagName === 'error-boundary') {
+        items.push(
+          { label: 'fallback', kind: 'property', detail: 'string', insertText: 'fallback="$1"' },
+          { label: '[fallback]', kind: 'property', detail: 'string | ((err: unknown) => string)', insertText: '[fallback]="$1"' },
+          { label: '@error', kind: 'event', detail: 'CustomEvent<YaffaErrorEventDetail>', insertText: '@error="$1"' }
+        );
+      } else if (ctx.tagName === 'suspense-boundary') {
+        items.push(
+          { label: '[resources]', kind: 'property', detail: 'ResourceState<unknown>[]', insertText: '[resources]="[$1]"' },
+          { label: '[loading]', kind: 'property', detail: 'boolean', insertText: '[loading]="$1"' },
+          { label: '[error]', kind: 'property', detail: 'unknown', insertText: '[error]="$1"' }
+        );
       }
       const target = this.index.components.get(ctx.tagName);
       if (target) {
@@ -529,6 +733,22 @@ export class YaffaLanguageService {
             detail: `@Emit() ${e.typeText}`,
             documentation: e.jsdoc || undefined,
             insertText: `@${e.name}="$1"`
+          });
+        }
+        for (const m of target.models) {
+          items.push({
+            label: `[(${m.name})]`,
+            kind: 'property',
+            detail: `@Model() ${m.typeText}`,
+            documentation: m.jsdoc || undefined,
+            insertText: `[(${m.name})]="$1"`
+          });
+          items.push({
+            label: `[${m.name}]`,
+            kind: 'property',
+            detail: `@Model() ${m.typeText}`,
+            documentation: m.jsdoc || undefined,
+            insertText: `[${m.name}]="$1"`
           });
         }
       }
@@ -675,10 +895,19 @@ export class YaffaLanguageService {
         const cleanProp = ctx.fullName.replace(/^\[|\(|\]|\)|^@/g, '');
         const member =
           target.props.find(p => p.name === cleanProp) ??
-          target.emits.find(e => e.name === cleanProp);
+          target.emits.find(e => e.name === cleanProp) ??
+          target.models.find(m => m.name === cleanProp);
         if (member) {
           return { filePath: target.tsPath, start: member.start, length: member.name.length };
         }
+      }
+      return null;
+    }
+
+    if (ctx.kind === 'pipe-name') {
+      const pipe = this.index.pipes.find(p => p.name === ctx.fullName);
+      if (pipe?.tsPath && pipe.start !== undefined) {
+        return { filePath: pipe.tsPath, start: pipe.start, length: pipe.name.length };
       }
       return null;
     }

@@ -1,19 +1,20 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const TOOL_ENTRIES: Record<'vite' | 'vitest', string> = {
-  vite: path.join('node_modules', 'vite', 'bin', 'vite.js'),
-  vitest: path.join('node_modules', 'vitest', 'vitest.mjs')
+  vite: 'vite/bin/vite.js',
+  vitest: 'vitest/vitest.mjs'
 };
 
 /**
  * Runs a local project tool (`vite` or `vitest`) directly via Node without shell interpolation,
- * forwarding any extra CLI arguments safely.
+ * resolving across hoisted monorepo `node_modules` and forwarding any extra CLI arguments safely.
  */
 export function runToolCommand(tool: 'vite' | 'vitest', args: string[] = []): number {
   const cwd = process.cwd();
-  const localScript = path.resolve(cwd, TOOL_ENTRIES[tool]);
+  const localScript = path.resolve(cwd, 'node_modules', TOOL_ENTRIES[tool]);
   if (fs.existsSync(localScript)) {
     const result = spawnSync(process.execPath, [localScript, ...args], {
       stdio: 'inherit',
@@ -23,8 +24,29 @@ export function runToolCommand(tool: 'vite' | 'vitest', args: string[] = []): nu
     return result.status ?? 1;
   }
 
-  const bin = process.platform === 'win32' ? `${tool}.cmd` : tool;
-  const result = spawnSync(bin, args, {
+  try {
+    const req = createRequire(path.join(cwd, 'package.json'));
+    const resolved = req.resolve(TOOL_ENTRIES[tool]);
+    const result = spawnSync(process.execPath, [resolved, ...args], {
+      stdio: 'inherit',
+      cwd,
+      shell: false
+    });
+    return result.status ?? 1;
+  } catch {
+    // Fall back to PATH lookup
+  }
+
+  if (process.platform === 'win32') {
+    const result = spawnSync('cmd.exe', ['/d', '/s', '/c', `${tool}.cmd`, ...args], {
+      stdio: 'inherit',
+      cwd,
+      shell: false
+    });
+    return result.status ?? 1;
+  }
+
+  const result = spawnSync(tool, args, {
     stdio: 'inherit',
     cwd,
     shell: false

@@ -171,7 +171,11 @@ function collectEnclosingLocals(html: string, targetOffset: number): LoopLocal[]
 function isExpressionAttribute(attrName: string): boolean {
   return (
     attrName === '*if' ||
+    attrName === '*else-if' ||
     attrName === '*for' ||
+    attrName === '*switch' ||
+    attrName === '*case' ||
+    attrName.startsWith('use:') ||
     attrName.startsWith('[') ||
     attrName.startsWith('@')
   );

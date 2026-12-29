@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { effect } from '../core/reactivity';
-import { CurrentNavigation, Router, RouterLink } from './index';
+import { CurrentNavigation, Router, RouterLink, parseQueryParams } from './index';
 
 describe('Router query params, RouterLink & CurrentNavigation', () => {
   beforeEach(() => {
@@ -63,5 +63,65 @@ describe('Router query params, RouterLink & CurrentNavigation', () => {
 
     await Router.navigate('https://evil.example.com/tasks/99');
     expect(Router.current.params.id).toBe('%E0%A4%A');
+  });
+
+  it('parses typed query schemas and prefetches lazy route components', async () => {
+    const parsed = parseQueryParams(
+      { page: '3', active: 'true', filter: 'done' },
+      {
+        page: { type: 'number', default: 1 },
+        active: { type: 'boolean', default: false },
+        filter: { type: 'string', default: 'all' },
+        missing: { type: 'number', default: 10 }
+      }
+    );
+    expect(parsed).toEqual({ page: 3, active: true, filter: 'done', missing: 10 });
+
+    const loader = vi.fn().mockResolvedValue('lazy-analytics-el');
+    Router.registerRoutes([{ path: '/lazy-analytics', loadComponent: loader }]);
+    await Router.prefetch('/lazy-analytics');
+    await Router.prefetch('/lazy-analytics');
+    expect(loader).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles root prefix children, componentless guards, canDeactivate redirect, and cross-origin with query', async () => {
+    const rootGuard = vi.fn().mockReturnValue(false);
+    Router.registerRoutes([
+      {
+        path: '/',
+        children: [
+          { path: 'secret', canActivate: rootGuard, component: 'div' },
+          { path: 'users', component: 'span' }
+        ]
+      }
+    ]);
+    await Router.navigate('/secret');
+    expect(rootGuard).toHaveBeenCalledTimes(1);
+    expect(Router.current.path).not.toBe('/secret');
+
+    await Router.navigate('/users');
+    expect(Router.current.path).toBe('/users');
+
+    // Cross-origin with query must be rejected
+    await Router.navigate('https://evil.example.com/users', { query: { a: 1 } });
+    expect(Router.current.path).toBe('/users');
+
+    // parseQueryParams rejects whitespace-only numbers and honors boolean default on invalid values
+    const q = parseQueryParams(
+      { page: '   ', flag: 'maybe' },
+      { page: { type: 'number', default: 1 }, flag: { type: 'boolean', default: true } }
+    );
+    expect(q).toEqual({ page: 1, flag: true });
+
+    // canDeactivate returning redirect string does not recurse infinitely
+    Router.reset();
+    Router.registerRoutes([
+      { path: '/edit', component: 'div', canDeactivate: () => '/confirm' },
+      { path: '/confirm', component: 'div' },
+      { path: '/home', component: 'div' }
+    ]);
+    await Router.navigate('/edit');
+    await Router.navigate('/home');
+    expect(Router.current.path).toBe('/confirm');
   });
 });

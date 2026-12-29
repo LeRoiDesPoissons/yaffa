@@ -18,9 +18,39 @@ const DEFAULT_RETRY_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const DEFAULT_CACHE_TTL_MS = 60_000;
 const MAX_CACHE_ENTRIES = 500;
 
+function mergeHeadersCaseInsensitive(
+  base: Record<string, string>,
+  override?: Record<string, string>
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const keyMap = new Map<string, string>();
+  const apply = (src?: Record<string, string>) => {
+    if (!src) return;
+    for (const [k, v] of Object.entries(src)) {
+      const lower = k.toLowerCase();
+      const prevKey = keyMap.get(lower);
+      if (prevKey && prevKey !== k) {
+        delete result[prevKey];
+      }
+      keyMap.set(lower, k);
+      result[k] = v;
+    }
+  };
+  apply(base);
+  apply(override);
+  return result;
+}
+
+function canonicalHeaderKey(headers: Record<string, string>): string {
+  const entries = Object.entries(headers)
+    .map(([k, v]) => [k.toLowerCase(), v] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(entries);
+}
+
 /**
  * Injectable HTTP client with typed methods, request/response interceptors,
- * exponential-backoff retries, and bounded hierarchical `CacheKey` caching.
+ * exponential-backoff retries, GET deduplication, SWR caching, and hierarchical `CacheKey` caching.
  */
 @Injectable()
 export class HttpClient {
@@ -33,37 +63,57 @@ export class HttpClient {
 
   private cache = new Map<string, CacheEntry>();
   private inFlight = new Map<string, InFlightEntry>();
+  private trackedFlights = new Set<InFlightEntry>();
 
   /** Configures a default `baseUrl` and/or default request `headers` for all requests. */
   public configure(options: { baseUrl?: string; headers?: Record<string, string> }) {
     if (options.baseUrl !== undefined) {
-      this.baseUrl = options.baseUrl.replace(/\/$/, '');
+      this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     }
     if (options.headers) {
-      this.defaultHeaders = { ...this.defaultHeaders, ...options.headers };
+      this.defaultHeaders = mergeHeadersCaseInsensitive(this.defaultHeaders, options.headers);
     }
   }
 
-  /** Registers an async or sync interceptor invoked before each HTTP attempt. */
-  public addRequestInterceptor(interceptor: RequestInterceptor) {
+  /** Registers an async or sync interceptor invoked before each HTTP attempt; returns an unsubscribe function. */
+  public addRequestInterceptor(interceptor: RequestInterceptor): () => void {
     this.requestInterceptors.push(interceptor);
+    return () => {
+      const idx = this.requestInterceptors.indexOf(interceptor);
+      if (idx !== -1) this.requestInterceptors.splice(idx, 1);
+    };
   }
 
-  /** Registers an async or sync interceptor invoked on each raw `Response`. */
-  public addResponseInterceptor(interceptor: ResponseInterceptor) {
+  /** Registers an async or sync interceptor invoked on each raw `Response`; returns an unsubscribe function. */
+  public addResponseInterceptor(interceptor: ResponseInterceptor): () => void {
     this.responseInterceptors.push(interceptor);
+    return () => {
+      const idx = this.responseInterceptors.indexOf(interceptor);
+      if (idx !== -1) this.responseInterceptors.splice(idx, 1);
+    };
   }
 
   /** Invalidates cached and in-flight entries matching a key, hierarchical array prefix, or `RegExp`. */
   public invalidateCache(matcher: CacheKey | RegExp): void {
     if (matcher instanceof RegExp) {
-      for (const key of this.cache.keys()) {
-        if (matcher.test(key)) this.cache.delete(key);
+      const matches = (entry: { segments: string[] }, serializedKey: string) => {
+        if (matcher.global || matcher.sticky) matcher.lastIndex = 0;
+        if (matcher.test(serializedKey)) return true;
+        if (matcher.global || matcher.sticky) matcher.lastIndex = 0;
+        return matcher.test(entry.segments.join('/'));
+      };
+      for (const [key, entry] of this.cache.entries()) {
+        if (matches(entry, key)) this.cache.delete(key);
       }
       for (const [key, entry] of this.inFlight.entries()) {
-        if (matcher.test(key)) {
+        if (matches(entry, key)) {
           entry.invalidated = true;
           this.inFlight.delete(key);
+        }
+      }
+      for (const entry of this.trackedFlights) {
+        if (matches(entry, JSON.stringify(entry.segments))) {
+          entry.invalidated = true;
         }
       }
       return;
@@ -84,12 +134,21 @@ export class HttpClient {
         this.inFlight.delete(serializedKey);
       }
     }
+
+    for (const entry of this.trackedFlights) {
+      if (this.matchesSegments(entry.segments, targetSegments, isArrayPrefix)) {
+        entry.invalidated = true;
+      }
+    }
   }
 
   /** Clears all cached responses and marks all in-flight cached requests as invalidated. */
   public clearCache(): void {
     this.cache.clear();
     for (const entry of this.inFlight.values()) {
+      entry.invalidated = true;
+    }
+    for (const entry of this.trackedFlights) {
       entry.invalidated = true;
     }
     this.inFlight.clear();
@@ -116,34 +175,84 @@ export class HttpClient {
   }
 
   public async request<T>(initialConfig: HttpRequestConfig): Promise<T> {
-    const rawCacheKey = initialConfig.method === 'GET' ? initialConfig.cacheKey : undefined;
+    const isGet = initialConfig.method === 'GET';
+    const rawCacheKey = isGet ? initialConfig.cacheKey : undefined;
     const segments = rawCacheKey !== undefined ? this.normalizeKeySegments(rawCacheKey) : undefined;
     const serializedKey = segments ? JSON.stringify(segments) : undefined;
+    const mergedHeaders = mergeHeadersCaseInsensitive(this.defaultHeaders, initialConfig.headers);
+    const dedupeKey =
+      isGet && !initialConfig.signal && !initialConfig.forceRefresh
+        ? serializedKey ?? `GET:${this.buildUrl(initialConfig.url, initialConfig.params)}:${canonicalHeaderKey(mergedHeaders)}`
+        : undefined;
 
     if (serializedKey && segments && !initialConfig.forceRefresh) {
       const cached = this.cache.get(serializedKey);
       if (cached && cached.expiresAt > Date.now()) {
+        // LRU promote
+        this.cache.delete(serializedKey);
+        this.cache.set(serializedKey, cached);
+        return cached.data as T;
+      }
+      if (cached && initialConfig.staleWhileRevalidate) {
+        if (!this.inFlight.has(serializedKey)) {
+          const swrEntry: InFlightEntry = {
+            segments,
+            promise: Promise.resolve(),
+            invalidated: false
+          };
+          this.trackedFlights.add(swrEntry);
+          const bgPromise = this.executeWithRetry<T>({
+            ...initialConfig,
+            signal: undefined,
+            forceRefresh: true
+          }).then(data => {
+            if (!swrEntry.invalidated) {
+              const ttl = initialConfig.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
+              if (ttl > 0) {
+                this.setCacheEntry(serializedKey, {
+                  segments,
+                  data,
+                  expiresAt: Date.now() + ttl
+                });
+              }
+            }
+            return data;
+          });
+          swrEntry.promise = bgPromise;
+          this.inFlight.set(serializedKey, swrEntry);
+          const cleanupSwr = () => {
+            this.trackedFlights.delete(swrEntry);
+            if (this.inFlight.get(serializedKey) === swrEntry) {
+              this.inFlight.delete(serializedKey);
+            }
+          };
+          bgPromise.then(cleanupSwr, cleanupSwr);
+        }
         return cached.data as T;
       }
       if (cached) {
         this.cache.delete(serializedKey);
       }
+    }
 
-      if (!initialConfig.signal) {
-        const existingFlight = this.inFlight.get(serializedKey);
-        if (existingFlight) {
-          return existingFlight.promise as Promise<T>;
-        }
+    if (dedupeKey) {
+      const existingFlight = this.inFlight.get(dedupeKey);
+      if (existingFlight) {
+        return existingFlight.promise as Promise<T>;
       }
     }
 
     const flightEntry: InFlightEntry | null =
-      serializedKey && segments
-        ? { segments, promise: Promise.resolve(), invalidated: false }
+      dedupeKey || serializedKey
+        ? { segments: segments ?? [dedupeKey!], promise: Promise.resolve(), invalidated: false }
         : null;
 
+    if (flightEntry) {
+      this.trackedFlights.add(flightEntry);
+    }
+
     const executePromise = this.executeWithRetry<T>(initialConfig).then(data => {
-      if (serializedKey && segments && flightEntry && !flightEntry.invalidated) {
+      if (serializedKey && segments && (!flightEntry || !flightEntry.invalidated)) {
         const ttl = initialConfig.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
         if (ttl > 0) {
           this.setCacheEntry(serializedKey, {
@@ -156,21 +265,28 @@ export class HttpClient {
       return data;
     });
 
-    if (serializedKey && flightEntry && !initialConfig.signal) {
+    if (dedupeKey && flightEntry) {
       flightEntry.promise = executePromise;
-      this.inFlight.set(serializedKey, flightEntry);
-      executePromise.finally(() => {
-        if (this.inFlight.get(serializedKey) === flightEntry) {
-          this.inFlight.delete(serializedKey);
+      this.inFlight.set(dedupeKey, flightEntry);
+    }
+
+    if (flightEntry) {
+      const cleanup = () => {
+        this.trackedFlights.delete(flightEntry);
+        if (dedupeKey && this.inFlight.get(dedupeKey) === flightEntry) {
+          this.inFlight.delete(dedupeKey);
         }
-      });
+      };
+      executePromise.then(cleanup, cleanup);
     }
 
     return executePromise;
   }
 
   private setCacheEntry(key: string, entry: CacheEntry) {
-    if (this.cache.size >= MAX_CACHE_ENTRIES) {
+    if (this.cache.has(key)) {
+      this.cache.delete(key);
+    } else if (this.cache.size >= MAX_CACHE_ENTRIES) {
       const now = Date.now();
       for (const [k, v] of this.cache.entries()) {
         if (v.expiresAt <= now) this.cache.delete(k);
@@ -206,21 +322,29 @@ export class HttpClient {
   }
 
   private buildUrl(url: string, params?: HttpRequestOptions['params']): string {
-    const base = url.startsWith('http://') || url.startsWith('https://')
+    const isAbsolute = /^(?:[a-z][a-z\d+\-.]*:)?\/\//i.test(url);
+    const full = isAbsolute
       ? url
-      : `${this.baseUrl}/${url.replace(/^\/+/, '')}`;
+      : this.baseUrl
+      ? `${this.baseUrl}/${url.replace(/^\/+/, '')}`
+      : url;
 
-    if (!params) return base;
+    if (!params) return full;
+
+    const hashIdx = full.indexOf('#');
+    const baseWithoutHash = hashIdx === -1 ? full : full.slice(0, hashIdx);
+    const hash = hashIdx === -1 ? '' : full.slice(hashIdx);
 
     const searchParams = new URLSearchParams();
-    for (const [key, val] of Object.entries(params)) {
+    for (const [key, val] of Object.entries(params).sort(([a], [b]) => a.localeCompare(b))) {
       if (val !== undefined) {
         searchParams.set(key, String(val));
       }
     }
 
     const qs = searchParams.toString();
-    return qs ? `${base}${base.includes('?') ? '&' : '?'}${qs}` : base;
+    if (!qs) return full;
+    return `${baseWithoutHash}${baseWithoutHash.includes('?') ? '&' : '?'}${qs}${hash}`;
   }
 
   private normalizeRetryConfig(retry?: number | RetryConfig): RetryConfig {
@@ -236,7 +360,10 @@ export class HttpClient {
     };
   }
 
-  private shouldRetry(err: unknown, policy: RetryConfig): boolean {
+  private shouldRetry(err: unknown, policy: RetryConfig, externalSignal?: AbortSignal): boolean {
+    if (externalSignal?.aborted) {
+      return false;
+    }
     if (err instanceof DOMException && err.name === 'AbortError') {
       return false;
     }
@@ -282,7 +409,7 @@ export class HttpClient {
   private async executeSingleAttempt<T>(initialConfig: HttpRequestConfig): Promise<T> {
     let config: HttpRequestConfig = {
       ...initialConfig,
-      headers: { ...this.defaultHeaders, ...initialConfig.headers }
+      headers: mergeHeadersCaseInsensitive(this.defaultHeaders, initialConfig.headers)
     };
 
     for (const interceptor of this.requestInterceptors) {
@@ -306,9 +433,14 @@ export class HttpClient {
     }
 
     const controller = new AbortController();
-    const timeoutId = config.timeoutMs
-      ? setTimeout(() => controller.abort(), config.timeoutMs)
-      : undefined;
+    let timedOut = false;
+    const timeoutId =
+      config.timeoutMs !== undefined
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, config.timeoutMs)
+        : undefined;
 
     const onExternalAbort = () => controller.abort();
     if (config.signal) {
@@ -331,22 +463,42 @@ export class HttpClient {
         response = await interceptor(response);
       }
 
-      if (response.status === 204 || response.status === 205) {
+      if (response.status === 204 || response.status === 205 || response.status === 304) {
         return undefined as T;
       }
 
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
       const isJson = contentType.includes('application/json') || contentType.includes('+json');
       const rawText = await response.text();
-      const data = isJson ? (rawText ? JSON.parse(rawText) : undefined) : rawText;
+      let data: unknown;
+      if (isJson) {
+        if (!rawText.trim()) {
+          data = undefined;
+        } else if (!response.ok) {
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            data = rawText;
+          }
+        } else {
+          data = JSON.parse(rawText);
+        }
+      } else {
+        data = rawText;
+      }
 
       if (!response.ok) {
         throw new HttpError(response.status, response.statusText, data, fullUrl);
       }
 
       return data as T;
+    } catch (err) {
+      if (timedOut && !config.signal?.aborted) {
+        throw new HttpError(408, 'Request Timeout', undefined, fullUrl);
+      }
+      throw err;
     } finally {
-      if (timeoutId) clearTimeout(timeoutId);
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
       config.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
@@ -359,7 +511,9 @@ export class HttpClient {
       try {
         return await this.executeSingleAttempt<T>(initialConfig);
       } catch (err: unknown) {
-        const canRetry = attempt < retryPolicy.count && this.shouldRetry(err, retryPolicy);
+        const canRetry =
+          attempt < retryPolicy.count &&
+          this.shouldRetry(err, retryPolicy, initialConfig.signal);
         if (!canRetry) {
           throw err;
         }

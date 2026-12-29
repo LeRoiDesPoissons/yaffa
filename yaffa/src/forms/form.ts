@@ -1,16 +1,24 @@
 import { FieldsMap, FormValue } from "./types";
 
 /**
- * Reactive form group aggregating a map of {@link FormField} controls with combined validity, dirty, and touched state.
+ * Reactive form group aggregating a map of {@link FormField}, nested {@link Form}, or `FormArray` controls
+ * with combined validity, dirty, touched, pending, and submitted state.
  */
 export class Form<T extends FieldsMap = FieldsMap> {
   private _listeners = new Set<(val: FormValue<T>) => void>();
+  private _childUnsubs: Array<() => void> = [];
+  private _batching = false;
+  public submitted = false;
 
   constructor(public readonly controls: T) {
     for (const ctrl of Object.values(controls)) {
-      ctrl.onChange(() => {
-        this._listeners.forEach(fn => fn(this.value));
-      });
+      this._childUnsubs.push(
+        ctrl.onChange(() => {
+          if (!this._batching) {
+            this._listeners.forEach(fn => fn(this.value));
+          }
+        })
+      );
     }
   }
 
@@ -27,7 +35,7 @@ export class Form<T extends FieldsMap = FieldsMap> {
   }
 
   public get invalid(): boolean {
-    return !this.valid;
+    return Object.values(this.controls).some(c => c.invalid);
   }
 
   public get dirty(): boolean {
@@ -38,29 +46,88 @@ export class Form<T extends FieldsMap = FieldsMap> {
     return Object.values(this.controls).some(c => c.touched);
   }
 
+  public get pending(): boolean {
+    return Object.values(this.controls).some(c => 'pending' in c && Boolean((c as { pending?: boolean }).pending));
+  }
+
+  public markAsTouched() {
+    this.markAllAsTouched();
+  }
+
+  public markAsSubmitted() {
+    this.submitted = true;
+    this._batching = true;
+    try {
+      this.markAllAsTouched();
+    } finally {
+      this._batching = false;
+    }
+    this._listeners.forEach(fn => fn(this.value));
+  }
+
+  public async validateAsync(): Promise<boolean> {
+    const results = await Promise.all(
+      Object.values(this.controls).map(c =>
+        'validateAsync' in c && typeof (c as { validateAsync?: () => Promise<boolean> }).validateAsync === 'function'
+          ? (c as { validateAsync: () => Promise<boolean> }).validateAsync()
+          : Promise.resolve(c.valid)
+      )
+    );
+    return results.every(Boolean);
+  }
+
   public get<K extends keyof T>(name: K): T[K] {
     return this.controls[name];
   }
 
   /** Marks every control in the form as touched and notifies bound templates. */
   public markAllAsTouched() {
-    Object.values(this.controls).forEach(c => c.markAsTouched());
+    const wasBatching = this._batching;
+    this._batching = true;
+    try {
+      Object.values(this.controls).forEach(c => {
+        if ('markAllAsTouched' in c && typeof (c as { markAllAsTouched?: () => void }).markAllAsTouched === 'function') {
+          (c as { markAllAsTouched: () => void }).markAllAsTouched();
+        } else {
+          c.markAsTouched();
+        }
+      });
+    } finally {
+      this._batching = wasBatching;
+    }
+    if (!wasBatching) {
+      this._listeners.forEach(fn => fn(this.value));
+    }
   }
 
-  /** Resets all controls to their initial values (or provided overrides) and clears dirty/touched flags. */
-  public reset(values: Partial<FormValue<T>> = {}) {
-    const record = values as Record<string, never>;
-    for (const [key, ctrl] of Object.entries(this.controls)) {
-      if (key in values) {
-        ctrl.reset(record[key]);
-      } else {
-        ctrl.reset();
+  /** Resets all controls to their initial values (or provided overrides) and clears dirty/touched/submitted flags. */
+  public reset(values?: Partial<FormValue<T>> | null) {
+    this.submitted = false;
+    this._batching = true;
+    try {
+      const record = (values ?? {}) as Record<string, never>;
+      for (const [key, ctrl] of Object.entries(this.controls)) {
+        if (values != null && key in values) {
+          ctrl.reset(record[key]);
+        } else {
+          ctrl.reset();
+        }
       }
+    } finally {
+      this._batching = false;
     }
+    this._listeners.forEach(fn => fn(this.value));
   }
 
   public onChange(fn: (val: FormValue<T>) => void): () => void {
     this._listeners.add(fn);
     return () => this._listeners.delete(fn);
+  }
+
+  /** Unsubscribes this form from all child controls. */
+  public destroy(): void {
+    this._childUnsubs.forEach(fn => fn());
+    this._childUnsubs = [];
+    this._listeners.clear();
   }
 }

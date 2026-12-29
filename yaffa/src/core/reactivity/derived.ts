@@ -1,4 +1,11 @@
-import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "./reactive-context";
+import {
+  cleanupSubscriber,
+  notifySubscribers,
+  reactiveContext,
+  setSubscribersEmptyHook,
+  Subscriber,
+  trackSubscriber
+} from "./reactive-context";
 import { ReadonlyRef } from "./types";
 
 /**
@@ -12,22 +19,41 @@ import { ReadonlyRef } from "./types";
  */
 export function derived<T>(compute: () => T): ReadonlyRef<T> {
   let cachedValue: T;
+  let hasValue = false;
   let dirty = true;
   const subscribers = new Set<Subscriber>();
 
   const onDependencyChange: Subscriber = () => {
-    if (!dirty) {
-      dirty = true;
-      Array.from(subscribers).forEach(fn => fn());
+    if (dirty) return;
+    dirty = true;
+    if (subscribers.size === 0) {
+      cleanupSubscriber(onDependencyChange);
+      return;
+    }
+    const prev = cachedValue;
+    const hadPrev = hasValue;
+    cleanupSubscriber(onDependencyChange);
+    cachedValue = reactiveContext.runWith(onDependencyChange, compute);
+    hasValue = true;
+    dirty = false;
+    if (!hadPrev || !Object.is(prev, cachedValue)) {
+      notifySubscribers(subscribers);
     }
   };
   onDependencyChange.deps = new Set();
+  onDependencyChange.isDerived = true;
+
+  setSubscribersEmptyHook(subscribers, () => {
+    cleanupSubscriber(onDependencyChange);
+    dirty = true;
+  });
 
   const read = (() => {
     trackSubscriber(subscribers);
     if (dirty) {
       cleanupSubscriber(onDependencyChange);
       cachedValue = reactiveContext.runWith(onDependencyChange, compute);
+      hasValue = true;
       dirty = false;
     }
     return cachedValue;

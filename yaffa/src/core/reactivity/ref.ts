@@ -1,4 +1,4 @@
-import { Subscriber, trackSubscriber } from "./reactive-context";
+import { notifySubscribers, Subscriber, trackSubscriber } from "./reactive-context";
 import { Ref } from "./types";
 
 /**
@@ -30,7 +30,7 @@ export function ref<T>(initialValue: T): Ref<T> {
   read.set = (next: T) => {
     if (!Object.is(value, next)) {
       value = next;
-      Array.from(subscribers).forEach(fn => fn());
+      notifySubscribers(subscribers);
     }
   };
 

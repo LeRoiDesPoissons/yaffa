@@ -3,7 +3,7 @@ import * as parser from '@babel/parser';
 import generateModule from '@babel/generator';
 import * as t from '@babel/types';
 import { Project, ScriptTarget, ModuleResolutionKind } from 'ts-morph';
-import { parseTemplateHTML } from './html-parser';
+import { findInterpolationEnd, parseTemplateHTML } from './html-parser';
 import { compileExpression } from './expression-compiler';
 import { buildRouteUnionType, ScannedRoute } from './scan-project-routes';
 import { ParsedNode } from './types';
@@ -33,10 +33,25 @@ function getTsProject(): Project {
 }
 
 /**
- * Converts string-literal `+` concatenations (like `'/tasks/' + ctx.task.id`)
- * into a template literal (`` `/tasks/${ctx.task.id}` ``) so TypeScript preserves
- * literal route prefixes during template route typechecking.
+ * Refreshes a modified source file inside the cached `ts-morph` typecheck project
+ * (used during Vite HMR and `yaffa check --watch`).
  */
+export function invalidateTypecheckCache(filePath?: string): void {
+  if (!tsProject) return;
+  if (!filePath) {
+    tsProject = null;
+    return;
+  }
+  const existing = tsProject.getSourceFile(path.resolve(filePath));
+  if (existing) {
+    existing.refreshFromFileSystemSync();
+  }
+}
+
+function escapeRawTemplateChunk(str: string): string {
+  return str.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+}
+
 function preserveStringConcatLiterals(compiledExpr: string): string {
   try {
     const ast = parser.parse(`(${compiledExpr})`, {
@@ -70,17 +85,35 @@ function preserveStringConcatLiterals(compiledExpr: string): string {
       if (t.isStringLiteral(part)) {
         currentStr += part.value;
       } else {
-        quasis.push(t.templateElement({ raw: currentStr, cooked: currentStr }, false));
+        quasis.push(
+          t.templateElement({ raw: escapeRawTemplateChunk(currentStr), cooked: currentStr }, false)
+        );
         currentStr = '';
         expressions.push(part);
       }
     }
-    quasis.push(t.templateElement({ raw: currentStr, cooked: currentStr }, true));
+    quasis.push(
+      t.templateElement({ raw: escapeRawTemplateChunk(currentStr), cooked: currentStr }, true)
+    );
     const tpl = t.templateLiteral(quasis, expressions);
     return generate(tpl).code;
   } catch {
     return compiledExpr;
   }
+}
+
+function extractInterpolations(text: string): string[] {
+  const results: string[] = [];
+  let idx = 0;
+  while (idx < text.length) {
+    const open = text.indexOf('{{', idx);
+    if (open === -1) break;
+    const close = findInterpolationEnd(text, open);
+    if (close === -1) break;
+    results.push(text.slice(open + 2, close));
+    idx = close + 2;
+  }
+  return results;
 }
 
 /**
@@ -108,17 +141,28 @@ export function typeCheckTemplate(
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
       if (child.type === 'element' && child.attributes.has('*if')) {
-        const nextSibling = children[i + 1];
-        if (nextSibling && nextSibling.type === 'element' && nextSibling.attributes.has('*else')) {
-          const compiledIf = resolveExpr(child.attributes.get('*if')!, locals);
-          checks.push(`if (${compiledIf}) {`);
-          extractElementBody(child, locals);
-          checks.push(`} else {`);
-          extractElementBody(nextSibling, locals);
-          checks.push(`}`);
-          i++;
-          continue;
+        const compiledIf = resolveExpr(child.attributes.get('*if')!, locals);
+        checks.push(`if (${compiledIf}) {`);
+        extractElementBody(child, locals);
+        let j = i + 1;
+        while (j < children.length) {
+          const sib = children[j];
+          if (sib.type === 'element' && sib.attributes.has('*else-if')) {
+            checks.push(`} else if (${resolveExpr(sib.attributes.get('*else-if')!, locals)}) {`);
+            extractElementBody(sib, locals);
+            j++;
+          } else if (sib.type === 'element' && sib.attributes.has('*else')) {
+            checks.push(`} else {`);
+            extractElementBody(sib, locals);
+            j++;
+            break;
+          } else {
+            break;
+          }
         }
+        checks.push(`}`);
+        i = j - 1;
+        continue;
       }
       extract(child, locals);
     }
@@ -132,35 +176,41 @@ export function typeCheckTemplate(
     if (forAttr) {
       const parts = forAttr.split(';').map(s => s.trim()).filter(Boolean);
       const ofIdx = parts[0].indexOf(' of ');
-      const itemVar = parts[0].slice(0, ofIdx).trim().replace(/^let\s+/, '');
-      const listExpr = parts[0].slice(ofIdx + 4).trim();
-      const compiledList = resolveExpr(listExpr, locals);
+      if (ofIdx !== -1) {
+        const itemVar = parts[0].slice(0, ofIdx).trim().replace(/^(?:let|const)\s+/, '');
+        const listExpr = parts[0].slice(ofIdx + 4).trim();
+        const compiledList = resolveExpr(listExpr, locals);
 
-      let indexVar: string | undefined;
-      let trackExprRaw: string | undefined;
-      for (let p = 1; p < parts.length; p++) {
-        const part = parts[p];
-        if (part.startsWith('trackBy:')) {
-          trackExprRaw = part.replace('trackBy:', '').trim();
-        } else if (part.startsWith('index as ')) {
-          indexVar = part.replace('index as ', '').trim();
+        let indexVar: string | undefined;
+        let trackExprRaw: string | undefined;
+        for (let p = 1; p < parts.length; p++) {
+          const part = parts[p];
+          if (part.startsWith('trackBy:')) {
+            trackExprRaw = part.replace('trackBy:', '').trim();
+          } else if (part.startsWith('index as ')) {
+            indexVar = part.replace('index as ', '').trim();
+          }
         }
-      }
 
-      checks.push(`for (const ${itemVar} of (${compiledList} || [])) {`);
-      openedForBlock = true;
-      nextLocals.push(itemVar);
-      if (indexVar) {
-        checks.push(`const ${indexVar}: number = 0; void ${indexVar};`);
-        nextLocals.push(indexVar);
-      }
-      if (trackExprRaw) {
-        checks.push(`void (${resolveExpr(trackExprRaw, nextLocals)});`);
+        checks.push(`for (const ${itemVar} of (${compiledList} || [])) {`);
+        openedForBlock = true;
+        nextLocals.push(itemVar);
+        if (indexVar) {
+          checks.push(`const ${indexVar}: number = 0; void ${indexVar};`);
+          nextLocals.push(indexVar);
+        }
+        if (trackExprRaw) {
+          checks.push(`void (${resolveExpr(trackExprRaw, nextLocals)});`);
+        }
       }
     }
 
     for (const [attr, val] of node.attributes.entries()) {
-      if (attr === '*for' || attr === '*if' || attr === '*else') continue;
+      if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*default' || attr === '*empty' || attr === '*defer') continue;
+      if (attr === '*switch' || attr === '*case') {
+        checks.push(`void (${resolveExpr(val, nextLocals)});`);
+        continue;
+      }
 
       if (node.tagName === 'router-link' && routeUnion) {
         if (attr === 'to') {
@@ -174,10 +224,19 @@ export function typeCheckTemplate(
         }
       }
 
-      if (attr.startsWith('[')) {
+      if (attr.startsWith('[(') && attr.endsWith(')]')) {
+        const compiled = resolveExpr(val, nextLocals);
+        checks.push(`${compiled} = ${compiled};`);
+      } else if (attr.startsWith('use:')) {
+        if (val.trim()) {
+          checks.push(`void (${resolveExpr(val, nextLocals)});`);
+        }
+      } else if (attr.startsWith('[')) {
         checks.push(`void (${resolveExpr(val, nextLocals)});`);
       } else if (attr.startsWith('@')) {
-        checks.push(`void (${resolveExpr(val, nextLocals)});`);
+        if (!val.includes(';')) {
+          checks.push(`void (${resolveExpr(val, nextLocals)});`);
+        }
       }
     }
 
@@ -190,9 +249,8 @@ export function typeCheckTemplate(
 
   function extract(node: ParsedNode, locals: string[] = []) {
     if (node.type === 'text') {
-      const matches = node.text.matchAll(/\{\{([\s\S]*?)\}\}/g);
-      for (const m of matches) {
-        checks.push(`void (${resolveExpr(m[1], locals)});`);
+      for (const expr of extractInterpolations(node.text)) {
+        checks.push(`void (${resolveExpr(expr, locals)});`);
       }
       return;
     }
@@ -224,7 +282,9 @@ export function typeCheckTemplate(
     declare function __pipe(name: string, value: unknown, ...args: unknown[]): unknown;
     ${routeCheckDecl}
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    function __templateTypeCheck(ctx: ${className}, $event: any) {
+    export function __templateTypeCheck(ctx: ${className}, $event: any) {
+      void ctx;
+      void $event;
       ${checks.join('\n')}
     }
   `;
@@ -235,7 +295,7 @@ export function typeCheckTemplate(
 
   const diagnostics = sourceFile.getPreEmitDiagnostics().filter(d => {
     const code = d.getCode();
-    return code !== 2307 && code !== 1219 && code !== 6059;
+    return code !== 2307 && code !== 1219 && code !== 6059 && code !== 6133;
   });
 
   return diagnostics.map(d => {

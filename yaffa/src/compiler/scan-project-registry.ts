@@ -4,7 +4,7 @@ import { scanProjectRoutes } from './scan-project-routes';
 import { ProjectRegistry } from './types';
 
 function stripComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
 
 export function scanProjectRegistry(srcRoot: string): ProjectRegistry {
@@ -17,7 +17,13 @@ export function scanProjectRegistry(srcRoot: string): ProjectRegistry {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== 'dist') {
         walkDir(fullPath);
-      } else if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+      } else if (
+        entry.isFile() &&
+        entry.name.endsWith('.ts') &&
+        !entry.name.endsWith('.d.ts') &&
+        !entry.name.endsWith('.spec.ts') &&
+        !entry.name.endsWith('.test.ts')
+      ) {
         const content = stripComments(fs.readFileSync(fullPath, 'utf-8'));
 
         const compRegex =
@@ -27,7 +33,7 @@ export function scanProjectRegistry(srcRoot: string): ProjectRegistry {
           selectorToComponent.set(compMatch[1], compMatch[2]);
         }
 
-        const modRegex = /@Module\s*\(\s*\{([\s\S]*?)\}\s*\)\s*(?:export\s+(?:default\s+)?)?class\s+\w+/g;
+        const modRegex = /@Module\s*\(\s*\{([\s\S]*?)\}\s*\)(?:\s*@\w+(?:\([^)]*\))?)*\s*(?:export\s+(?:default\s+)?)?class\s+\w+/g;
         let modMatch: RegExpExecArray | null;
         while ((modMatch = modRegex.exec(content)) !== null) {
           const declMatch = modMatch[1].match(/declarations\s*:\s*\[([\s\S]*?)\]/);
@@ -35,7 +41,7 @@ export function scanProjectRegistry(srcRoot: string): ProjectRegistry {
             declMatch[1]
               .split(',')
               .map(s => s.trim())
-              .filter(Boolean)
+              .filter(s => s && !s.startsWith('...'))
               .forEach(cls => declaredComponents.add(cls));
           }
         }

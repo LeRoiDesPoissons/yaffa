@@ -1,11 +1,17 @@
+import { currentLocale } from "../i18n/locale";
 import { PipeTransform } from "./types";
 
+const MAX_FORMATTER_CACHE = 200;
 const currencyFormatterCache = new Map<string, Intl.NumberFormat>();
 
 function getCurrencyFormatter(locale: string, currency: string): Intl.NumberFormat {
   const key = `${locale}::${currency}`;
   let formatter = currencyFormatterCache.get(key);
   if (!formatter) {
+    if (currencyFormatterCache.size >= MAX_FORMATTER_CACHE) {
+      const oldest = currencyFormatterCache.keys().next().value;
+      if (oldest !== undefined) currencyFormatterCache.delete(oldest);
+    }
     formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
     currencyFormatterCache.set(key, formatter);
   }
@@ -31,17 +37,23 @@ const builtinPipes = new Map<string, PipeTransform>([
   [
     'currency',
     {
-      transform: (v: unknown, currency = 'USD', locale = 'en-US') => {
+      transform: (v: unknown, currency = 'USD', locale?: unknown) => {
+        if (v === null || v === undefined || v === '' || typeof v === 'boolean') return '';
         const num = Number(v);
         if (Number.isNaN(num)) return '';
-        return getCurrencyFormatter(String(locale), String(currency)).format(num);
+        const resolvedLocale = typeof locale === 'string' && locale ? locale : currentLocale();
+        try {
+          return getCurrencyFormatter(resolvedLocale, String(currency || 'USD')).format(num);
+        } catch {
+          return String(num);
+        }
       }
     }
   ],
   [
     'date',
     {
-      transform: (v: unknown, locale = 'en-US') => {
+      transform: (v: unknown, locale?: unknown) => {
         if (v === null || v === undefined || v === '') return '';
         const d =
           v instanceof Date
@@ -49,14 +61,15 @@ const builtinPipes = new Map<string, PipeTransform>([
             : typeof v === 'number'
             ? new Date(v)
             : new Date(String(v));
-        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(String(locale));
+        const resolvedLocale = typeof locale === 'string' && locale ? locale : currentLocale();
+        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(resolvedLocale);
       }
     }
   ]
 ]);
 
 /**
- * Global registry of built-in (`uppercase`, `lowercase`, `json`, `currency`, `date`) and custom `@Pipe()` transforms.
+ * Global registry of built-in (`uppercase`, `lowercase`, `json`, `currency`, `date`, `number`, `translate`) and custom `@Pipe()` transforms.
  */
 export const pipeRegistry = {
   register(name: string, pipe: PipeTransform): void {

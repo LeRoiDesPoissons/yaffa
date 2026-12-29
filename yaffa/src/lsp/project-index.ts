@@ -18,6 +18,7 @@ export interface IndexedComponent {
   classStart: number;
   props: IndexedMember[];
   emits: IndexedMember[];
+  models: IndexedMember[];
 }
 
 export interface IndexedPipe {
@@ -62,6 +63,14 @@ const BUILTIN_PIPES: IndexedPipe[] = [
   {
     name: 'date',
     description: 'Built-in pipe: formats a `Date`, ISO string, or epoch number using `toLocaleDateString`.\n\n**Example**\n```html\n{{ createdAt | date:\'en-US\' }}\n```'
+  },
+  {
+    name: 'number',
+    description: 'Built-in i18n pipe: formats a number using `Intl.NumberFormat` and the active locale.\n\n**Example**\n```html\n{{ total | number:\'en-US\':2:2 }}\n```'
+  },
+  {
+    name: 'translate',
+    description: 'Built-in i18n pipe: translates a message key using `registerTranslations()` and the reactive `currentLocale`.\n\n**Example**\n```html\n{{ \'app.title\' | translate }}\n```'
   }
 ];
 
@@ -227,6 +236,7 @@ export function scanWorkspaceIndex(srcRoot: string): WorkspaceIndex {
           const htmlPath = templateUrl ? path.resolve(path.dirname(file), templateUrl) : undefined;
           const props: IndexedMember[] = [];
           const emits: IndexedMember[] = [];
+          const models: IndexedMember[] = [];
 
           for (const member of stmt.members) {
             if (!ts.isPropertyDeclaration(member) || !member.name) continue;
@@ -244,6 +254,9 @@ export function scanWorkspaceIndex(srcRoot: string): WorkspaceIndex {
             if (getDecoratorCall(member, 'Emit')) {
               emits.push({ name: memberName, typeText, jsdoc, start: member.name.getStart(sf) });
             }
+            if (getDecoratorCall(member, 'Model')) {
+              models.push({ name: memberName, typeText, jsdoc, start: member.name.getStart(sf) });
+            }
           }
 
           const indexed: IndexedComponent = {
@@ -254,7 +267,8 @@ export function scanWorkspaceIndex(srcRoot: string): WorkspaceIndex {
             jsdoc: getJsDocText(stmt, sf),
             classStart: stmt.name.getStart(sf),
             props,
-            emits
+            emits,
+            models
           };
           components.set(selector, indexed);
           if (htmlPath) {
@@ -321,14 +335,20 @@ function collectRoutes(
     const comp = getObjProp(el, 'component');
     const redir = getStringLiteral(getObjProp(el, 'redirectTo'));
     const children = getObjProp(el, 'children');
+    const loadComp = getObjProp(el, 'loadComponent');
+    const loadMod = getObjProp(el, 'loadModule');
     const hasChildren = Boolean(children && ts.isArrayLiteralExpression(children) && children.elements.length > 0);
     const target = comp
       ? comp.getText()
       : redir !== null
       ? `-> ${redir}`
+      : loadComp
+      ? '(lazy component)'
+      : loadMod
+      ? '(lazy module)'
       : '(route)';
 
-    if (!hasChildren || comp || redir !== null) {
+    if (!hasChildren || comp || redir !== null || loadComp || loadMod) {
       out.push({ pattern: full, target, sourceModule, isWildcard: rawPath === '*' });
     }
     if (children && ts.isArrayLiteralExpression(children)) {

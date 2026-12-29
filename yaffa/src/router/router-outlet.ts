@@ -5,19 +5,9 @@ const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : clas
 /**
  * Built-in routing placeholder custom element (`<router-outlet>`).
  * Renders the matched route's component and automatically supports nested child outlets.
- *
- * @example
- * ```html
- * <div class="layout">
- *   <nav><router-link to="/">Home</router-link></nav>
- *   <main>
- *     <router-outlet></router-outlet>
- *   </main>
- * </div>
- * ```
  */
 export class RouterOutlet extends SafeHTMLElement {
-  /** Nesting depth of this outlet within the component Shadow DOM hierarchy (0 = root outlet). */
+  /** Nesting depth of this outlet within the component hierarchy (0 = root outlet). */
   public depth = 0;
   /** Custom element tag name currently mounted inside this outlet. */
   public currentTag = '';
@@ -33,16 +23,15 @@ export class RouterOutlet extends SafeHTMLElement {
 
   private computeDepth(): number {
     let depth = 0;
-    let node: Node | null = this;
-    while (node) {
-      const root = node.getRootNode();
-      if (root instanceof ShadowRoot) {
-        if (root.host.parentElement?.tagName.toLowerCase() === 'router-outlet') {
-          depth++;
-        }
-        node = root.host;
+    let cursor: Node | null = this.parentNode;
+    while (cursor) {
+      if (cursor instanceof Element && cursor.tagName.toLowerCase() === 'router-outlet') {
+        depth++;
+      }
+      if (typeof ShadowRoot !== 'undefined' && cursor instanceof ShadowRoot) {
+        cursor = cursor.host;
       } else {
-        break;
+        cursor = cursor.parentNode;
       }
     }
     return depth;

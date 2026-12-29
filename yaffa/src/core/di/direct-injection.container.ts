@@ -7,22 +7,31 @@ import { Provider, ProviderToken } from "./types";
  */
 export class DIContainer {
   private instances = new Map<ProviderToken, unknown>();
+  private ownedTokens = new Set<ProviderToken>();
   private providers = new Map<ProviderToken, Provider>();
   private resolving = new Set<ProviderToken>();
 
-  constructor(private readonly parent?: DIContainer) {}
+  constructor(private parent?: DIContainer) {}
+
+  /** Updates the parent container reference (used when a scoped component moves or attaches). */
+  public setParent(parent: DIContainer | undefined): void {
+    this.parent = parent === this ? undefined : parent;
+  }
 
   /** Registers a provider (`Constructor`, `useValue`, `useClass`, or `useFactory`) in this container. */
   public registerProvider(provider: Provider): void {
     if (typeof provider === 'function') {
       this.providers.set(provider, provider);
       this.instances.delete(provider);
+      this.ownedTokens.delete(provider);
     } else {
       this.providers.set(provider.provide, provider);
       if ('useValue' in provider) {
         this.instances.set(provider.provide, provider.useValue);
+        this.ownedTokens.delete(provider.provide);
       } else {
         this.instances.delete(provider.provide);
+        this.ownedTokens.delete(provider.provide);
       }
     }
   }
@@ -32,6 +41,27 @@ export class DIContainer {
     const child = new DIContainer(this);
     providers.forEach(p => child.registerProvider(p));
     return child;
+  }
+
+  /** Disposes all container-owned instances (calling `onDestroy()` else `dispose()` if present). */
+  public dispose(): void {
+    try {
+      for (const token of this.ownedTokens) {
+        const instance = this.instances.get(token);
+        if (instance && typeof instance === 'object') {
+          const rec = instance as { onDestroy?: () => void; dispose?: () => void };
+          try {
+            if (typeof rec.onDestroy === 'function') rec.onDestroy();
+            else if (typeof rec.dispose === 'function') rec.dispose();
+          } catch {
+            // Ensure remaining owned instances are still disposed
+          }
+        }
+      }
+    } finally {
+      this.instances.clear();
+      this.ownedTokens.clear();
+    }
   }
 
   /** Resolves and caches an instance for the given class or {@link InjectionToken}. */
@@ -55,6 +85,7 @@ export class DIContainer {
     this.resolving.add(token);
     try {
       let instance: unknown;
+      let owned = false;
 
       if (provider && typeof provider !== 'function') {
         if ('useValue' in provider) {
@@ -62,16 +93,20 @@ export class DIContainer {
         } else if ('useFactory' in provider) {
           const deps = (provider.deps || []).map(dep => this.resolve(dep));
           instance = provider.useFactory(...(deps as never[]));
+          owned = true;
         } else if ('useClass' in provider) {
           instance = this.instantiate(provider.useClass);
+          owned = true;
         }
       } else if (typeof token === 'function') {
         instance = this.instantiate(token);
+        owned = true;
       } else {
         throw new Error(`[yaffa/di] No provider registered for ${token.toString()}`);
       }
 
       this.instances.set(token, instance);
+      if (owned) this.ownedTokens.add(token);
       return instance as T;
     } finally {
       this.resolving.delete(token);
@@ -87,11 +122,13 @@ export class DIContainer {
   /** Directly overrides the cached instance for `token` (commonly used in tests). */
   public override<T>(token: ProviderToken<T>, value: T): void {
     this.instances.set(token, value);
+    this.ownedTokens.delete(token);
   }
 
   /** Clears all registered providers and cached instances from this container. */
   public clear(): void {
     this.instances.clear();
+    this.ownedTokens.clear();
     this.providers.clear();
   }
 }

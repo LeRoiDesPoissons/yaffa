@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from '@typescript/typescript6';
 
 const colors = {
   cyan: (s: string) => `\x1b[36m${s}\x1b[0m`,
@@ -10,7 +11,7 @@ const colors = {
 };
 
 /**
- * Inspects the current Yaffa project configuration (`tsconfig.json`, `vite.config.ts`, `src/`)
+ * Inspects the current Yaffa project configuration (`tsconfig.json`, `vite.config.*`, `src/`)
  * and prints environment info and actionable diagnostics.
  *
  * @returns `true` if no critical configuration errors were found.
@@ -34,8 +35,11 @@ export function runDoctor(rootDir = process.cwd()): boolean {
   if (fs.existsSync(tsconfigPath)) {
     try {
       const raw = fs.readFileSync(tsconfigPath, 'utf-8');
-      const cleaned = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-      const tsconfig = JSON.parse(cleaned) as { compilerOptions?: Record<string, unknown> };
+      const parsed = ts.parseConfigFileTextToJson(tsconfigPath, raw);
+      if (parsed.error) {
+        throw new Error('parse error');
+      }
+      const tsconfig = parsed.config as { compilerOptions?: Record<string, unknown> };
       const opts = tsconfig.compilerOptions || {};
 
       if (opts.experimentalDecorators === true) {
@@ -60,28 +64,22 @@ export function runDoctor(rootDir = process.cwd()): boolean {
     ok = false;
   }
 
-  const viteConfigPath = path.resolve(rootDir, 'vite.config.ts');
-  if (fs.existsSync(viteConfigPath)) {
-    const content = fs.readFileSync(viteConfigPath, 'utf-8');
+  const viteCandidates = ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs'];
+  const viteConfigName = viteCandidates.find(c => fs.existsSync(path.resolve(rootDir, c)));
+  if (viteConfigName) {
+    const content = fs.readFileSync(path.resolve(rootDir, viteConfigName), 'utf-8');
     if (content.includes('YaffaPlugin')) {
-      console.log(`  ${colors.green('OK')}   vite.config.ts: YaffaPlugin() configured`);
+      console.log(`  ${colors.green('OK')}   ${viteConfigName}: YaffaPlugin() configured`);
     } else {
-      console.log(`  ${colors.red('FAIL')} vite.config.ts: missing YaffaPlugin()`);
+      console.log(`  ${colors.red('FAIL')} ${viteConfigName}: missing YaffaPlugin()`);
       ok = false;
     }
 
-    if (
-      content.includes("exclude: ['@leroidespoissons/yaffa']") ||
-      content.includes('exclude: ["@leroidespoissons/yaffa"]') ||
-      content.includes("exclude: ['@leroidespoissons/yaffa']") ||
-      content.includes('exclude: ["@leroidespoissons/yaffa"]') ||
-      content.includes("exclude: ['yaffa']") ||
-      content.includes('exclude: ["yaffa"]')
-    ) {
-      console.log(`  ${colors.green('OK')}   vite.config.ts: optimizeDeps.exclude includes '@leroidespoissons/yaffa'`);
+    if (/exclude\s*:\s*\[[\s\S]*?['"](?:@leroidespoissons\/)?yaffa['"]/.test(content)) {
+      console.log(`  ${colors.green('OK')}   ${viteConfigName}: optimizeDeps.exclude includes '@leroidespoissons/yaffa'`);
     } else {
       console.log(
-        `  ${colors.yellow('WARN')} vite.config.ts: add optimizeDeps: { exclude: ['@leroidespoissons/yaffa'] } to avoid duplicate singletons`
+        `  ${colors.yellow('WARN')} ${viteConfigName}: add optimizeDeps: { exclude: ['@leroidespoissons/yaffa'] } to avoid duplicate singletons`
       );
     }
   } else {

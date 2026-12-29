@@ -1,9 +1,13 @@
 <div class="layout">
   <header>
-    <h1>Yaffa Task Manager</h1>
+    <h1>{{ 'app.title' | translate }}</h1>
     <nav>
-      <router-link to="/">Tasks</router-link>
-      <router-link to="/tasks/1">Sample #1</router-link>
+      <router-link to="/">{{ 'nav.tasks' | translate }}</router-link>
+      <router-link to="/tasks/1" prefetch="hover">{{ 'nav.sample' | translate }}</router-link>
+      <router-link to="/showcase" prefetch="hover">{{ 'nav.showcase' | translate }}</router-link>
+      <button type="button" @click="switchLocale(locale === 'en-US' ? 'nl-NL' : 'en-US')" use:tooltip="'Switch language'">
+        {{ locale === 'en-US' ? 'NL' : 'EN' }}
+      </button>
     </nav>
   </header>
 

@@ -125,3 +125,19 @@ const url = child.resolve(API_URL);
 ```
 
 Circular constructor dependencies throw a descriptive `[YAFFA/di] Circular dependency detected: A -> B -> A` error.
+
+
+## Component-Scoped DI (`providers` & `this.inject()`)
+
+Provide service instances scoped to a component's subtree and automatically disposed (`onDestroy()` / `dispose()`) when the component unmounts:
+
+```ts
+@Component({
+  selector: 'app-table',
+  templateUrl: './table.component.html',
+  providers: [TableStateService]
+})
+export class TableComponent {
+  // Child components inside <app-table> can call this.inject(TableStateService)
+}
+```

@@ -28,6 +28,17 @@ const colors = {
 export function runCli(argv = process.argv) {
   const args = argv.slice(2);
 
+  // Forward pass-through commands immediately so flags like `yaffa dev --help` reach vite/vitest
+  if (args[0] === 'dev') {
+    process.exit(runToolCommand('vite', args.slice(1)));
+  } else if (args[0] === 'build') {
+    process.exit(runToolCommand('vite', ['build', ...args.slice(1)]));
+  } else if (args[0] === 'test') {
+    const testArgs = args.slice(1);
+    const hasMode = testArgs.some(a => a === 'run' || a === '--watch' || a === '-w');
+    process.exit(runToolCommand('vitest', hasMode ? testArgs : ['run', ...testArgs]));
+  }
+
   if (args.includes('--version') || args.includes('-v')) {
     console.log(`yaffa v${YAFFA_VERSION}`);
     return;
@@ -72,15 +83,21 @@ export function runCli(argv = process.argv) {
     const ok = runSetupIde({ silent, editor });
     if (!ok) process.exit(1);
   } else if (command === 'dev') {
-    process.exit(runToolCommand('vite', args.slice(1)));
+    const cmdIdx = args.indexOf('dev');
+    const rest = args.filter((_, i) => i !== cmdIdx);
+    process.exit(runToolCommand('vite', rest));
   } else if (command === 'build') {
-    process.exit(runToolCommand('vite', ['build', ...args.slice(1)]));
+    const cmdIdx = args.indexOf('build');
+    const rest = args.filter((_, i) => i !== cmdIdx);
+    process.exit(runToolCommand('vite', ['build', ...rest]));
   } else if (command === 'test') {
-    const testArgs = args.slice(1);
+    const cmdIdx = args.indexOf('test');
+    const testArgs = args.filter((_, i) => i !== cmdIdx);
     const hasMode = testArgs.some(a => a === 'run' || a === '--watch' || a === '-w');
     process.exit(runToolCommand('vitest', hasMode ? testArgs : ['run', ...testArgs]));
   } else {
     printHelp();
+    process.exit(1);
   }
 }
 

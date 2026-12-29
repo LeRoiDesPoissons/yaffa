@@ -1,7 +1,13 @@
 import { ValidationErrors, ValidatorFn } from "./types";
 
 function isEmpty(value: unknown): boolean {
-  return value === null || value === undefined || value === '';
+  return (
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    (typeof value === 'number' && Number.isNaN(value)) ||
+    (Array.isArray(value) && value.length === 0)
+  );
 }
 
 /**
@@ -12,6 +18,7 @@ export const Validators = {
     const empty =
       value === null ||
       value === undefined ||
+      (typeof value === 'number' && Number.isNaN(value)) ||
       (typeof value === 'string' && value.trim() === '') ||
       (Array.isArray(value) && value.length === 0);
     return empty ? { required: true } : null;
@@ -20,30 +27,34 @@ export const Validators = {
   minLength(min: number): ValidatorFn {
     return (value: unknown) => {
       if (isEmpty(value)) return null;
-      return String(value).length < min
-        ? { minLength: { requiredLength: min, actualLength: String(value).length } }
-        : null;
+      const len = Array.isArray(value) ? value.length : String(value).length;
+      return len < min ? { minLength: { requiredLength: min, actualLength: len } } : null;
     };
   },
 
   maxLength(max: number): ValidatorFn {
     return (value: unknown) => {
       if (isEmpty(value)) return null;
-      return String(value).length > max
-        ? { maxLength: { requiredLength: max, actualLength: String(value).length } }
-        : null;
+      const len = Array.isArray(value) ? value.length : String(value).length;
+      return len > max ? { maxLength: { requiredLength: max, actualLength: len } } : null;
     };
   },
 
   pattern(regex: RegExp): ValidatorFn {
     return (value: unknown) => {
       if (isEmpty(value)) return null;
+      if (regex.global || regex.sticky) regex.lastIndex = 0;
       return regex.test(String(value)) ? null : { pattern: { requiredPattern: regex.toString() } };
     };
   },
 
   email(value: unknown): ValidationErrors {
     if (isEmpty(value)) return null;
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value)) ? null : { email: true };
+    const str = String(value);
+    if (str.includes('..') || str.startsWith('.') || str.endsWith('.')) {
+      return { email: true };
+    }
+    const valid = /^[^\s@.]+(?:\.[^\s@.]+)*@[^\s@.]+(?:\.[^\s@.]+)+$/.test(str);
+    return valid ? null : { email: true };
   }
 };

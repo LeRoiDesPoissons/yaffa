@@ -1,0 +1,62 @@
+<section class="showcase">
+  <h2>{{ 'showcase.heading' | translate }}</h2>
+
+  <div class="card">
+    <h3>Two-Way Binding, #ref &amp; @ViewChild</h3>
+    <input #nameInput [(value)]="userName" use:autofocus placeholder="Your name" />
+    <button type="button" @click="focusInput()" use:tooltip="'Focuses input via @ViewChild'">Focus Input</button>
+    <p>Hello, <strong>{{ userName }}</strong>!</p>
+  </div>
+
+  <div class="card">
+    <h3>Fine-Grained Signals &amp; i18n Number Pipe</h3>
+    <p>Count: <strong>{{ count() }}</strong> (Doubled: <strong>{{ doubled() }}</strong>)</p>
+    <p>Formatted: <strong>{{ 12345.67 | number }}</strong></p>
+    <button type="button" @click="increment()">+1 Signal</button>
+  </div>
+
+  <div class="card">
+    <h3>Control Flow (*else-if, *switch, *for + *empty)</h3>
+    <button type="button" @click="cycleStatus()">Status: {{ status }}</button>
+    <p *if="status === 'loading'">Loading state...</p>
+    <p *else-if="status === 'ready'">Ready state!</p>
+    <p *else>Idle state.</p>
+
+    <button type="button" @click="cycleRole()">Role: {{ role }}</button>
+    <div *switch="role">
+      <span *case="'admin'">Role Badge: Administrator</span>
+      <span *case="'editor'">Role Badge: Editor</span>
+      <span *default>Role Badge: Viewer</span>
+    </div>
+
+    <div class="tags-row">
+      <input [(value)]="newTag" placeholder="Add tag..." />
+      <button type="button" @click="addTag()">Add</button>
+    </div>
+    <ul>
+      <li *for="tag of tags.value; index as i">
+        {{ tag }} <button type="button" @click="removeTag(i)">×</button>
+      </li>
+      <li *empty>No tags yet — add one above!</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>Portals (&lt;modal-dialog&gt; &amp; &lt;tooltip-overlay&gt;), Suspense &amp; *defer</h3>
+    <tooltip-overlay text="Opens a body-portaled modal dialog">
+      <button type="button" @click="openModal()">Open Modal</button>
+    </tooltip-overlay>
+
+    <modal-dialog [open]="showModal" title="Yaffa 2.0 Modal" @close="closeModal()">
+      <p>This modal is portaled directly to <code>document.body</code> so it escapes Shadow DOM.</p>
+      <button type="button" @click="closeModal()">Close</button>
+    </modal-dialog>
+
+    <error-boundary fallback="Recovered from widget error.">
+      <suspense-boundary [resources]="[demoResource]">
+        <p slot="fallback">Loading async resource...</p>
+        <p *defer="idle">Deferred + Suspense content loaded!</p>
+      </suspense-boundary>
+    </error-boundary>
+  </div>
+</section>

@@ -1,4 +1,4 @@
-import { Injector, Module, Provider, registerModule, resetRegisteredModules } from "../core";
+import { Injector, Module, Provider, registerModule, resetRegisteredModules, setLocale } from "../core";
 import { Router } from "../router";
 import { ComponentFixture } from "./helpers";
 import { TestingModuleConfig } from "./types";
@@ -14,44 +14,56 @@ export class TestHarnessService {
   configureTestingModule(config: TestingModuleConfig) {
     this.reset();
 
-    const standardProviders: Provider[] = [];
-    for (const provider of config.providers || []) {
-      if (typeof provider === 'object' && 'provide' in provider && 'useValue' in provider) {
-        Injector.override(provider.provide, provider.useValue);
-      } else {
-        standardProviders.push(provider);
-      }
-    }
+    const overrideProviders: Provider[] = config.providers || [];
 
     @Module({
       declarations: config.declarations || [],
       imports: config.imports || [],
-      providers: standardProviders
+      providers: []
     })
     class DynamicTestModule {}
 
-    registerModule(DynamicTestModule);
+    registerModule(DynamicTestModule, '', { overrideProviders });
   }
 
   /** Mounts a `@Component()` class into the document body and returns its {@link ComponentFixture}. */
-  createComponent<T>(componentClass: Constructor<T>): ComponentFixture<T> {
+  createComponent<T>(componentClass: Constructor<T>, initialProps?: Partial<T>): ComponentFixture<T> {
     const selector = (componentClass as ComponentConstructor<T>).__selector;
     if (!selector) {
       throw new Error(
         `[yaffa/testing] ${componentClass.name} has no __selector. Ensure YaffaPlugin() is enabled in vite.config.ts.`
       );
     }
-    const fixture = new ComponentFixture<T>(selector);
+    const fixture = new ComponentFixture<T>(selector, initialProps);
     this.fixtures.push(fixture);
     return fixture;
   }
 
-  /** Destroys mounted fixtures and clears `Injector`, registered modules, and `Router` state. */
+  /** Destroys mounted fixtures and clears `Injector`, registered modules, `Router`, and locale state. */
   reset() {
-    this.fixtures.forEach(f => f.destroy());
-    this.fixtures = [];
+    const errors: unknown[] = [];
+    const activeFixtures = this.fixtures.splice(0);
+    for (const f of activeFixtures) {
+      try {
+        f.destroy();
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+    Injector.dispose();
     Injector.clear();
     resetRegisteredModules();
     Router.reset();
+    if (typeof window !== 'undefined') {
+      try {
+        window.history.replaceState({}, '', '/');
+      } catch {
+        // Ignore non-standard history environments
+      }
+    }
+    setLocale('en-US');
+    if (errors.length > 0) {
+      throw errors[0];
+    }
   }
 }
