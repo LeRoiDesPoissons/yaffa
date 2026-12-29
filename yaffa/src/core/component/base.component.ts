@@ -138,6 +138,16 @@ function createReactive<T extends object>(
       const val = Reflect.get(obj, prop, getReceiver);
 
       if (isHostElement && typeof val === 'function' && prop !== 'constructor') {
+        // Do not `.bind()` signal/resource functions (ref, derived, resource) — binding strips `.set()`, `.update()`, `.peek()`, `.reload()`, etc.
+        const fnRec = val as unknown as Record<string, unknown>;
+        if (
+          typeof fnRec.set === 'function' ||
+          typeof fnRec.update === 'function' ||
+          typeof fnRec.peek === 'function' ||
+          typeof fnRec.reload === 'function'
+        ) {
+          return val;
+        }
         const cachedBound = boundMethods.get(prop);
         if (cachedBound) return cachedBound;
         const found = findPropertyDescriptor(obj, prop);
