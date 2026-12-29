@@ -26,3 +26,6 @@ Future features and enhancements identified for Yaffa.
 ## Core Runtime & Architecture
 - [ ] **SSR + Declarative Shadow DOM Hydration** — Server-render `<template shadowrootmode="open">` and hydrate client-side without recreating DOM nodes.
 - [ ] **In-Page DevTools Overlay** — Visual component tree, live state editor, route inspector, DI graph, and render profiler powered by `window.__YAFFA__`.
+
+## Router
+- [ ] **build-in websocket support**
