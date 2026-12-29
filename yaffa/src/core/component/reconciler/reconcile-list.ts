@@ -1,10 +1,35 @@
 import { KeyedPoolEntry } from "../types";
 
+const dupKeyTables = new WeakMap<Map<unknown, KeyedPoolEntry>, Map<unknown, Map<number, symbol>>>();
+
+function getDuplicateKey(
+  pool: Map<unknown, KeyedPoolEntry>,
+  rawKey: unknown,
+  occurrence: number
+): symbol {
+  let byRaw = dupKeyTables.get(pool);
+  if (!byRaw) {
+    byRaw = new Map();
+    dupKeyTables.set(pool, byRaw);
+  }
+  let byOcc = byRaw.get(rawKey);
+  if (!byOcc) {
+    byOcc = new Map();
+    byRaw.set(rawKey, byOcc);
+  }
+  let sym = byOcc.get(occurrence);
+  if (!sym) {
+    sym = Symbol('yaffa.dupKey');
+    byOcc.set(occurrence, sym);
+  }
+  return sym;
+}
+
 export function __reconcileList<T>(
   pools: Map<string, Map<unknown, KeyedPoolEntry>>,
   poolId: string,
   anchor: Comment,
-  items: T[],
+  items: Iterable<T>,
   keyFn: (item: T, index: number) => unknown,
   createFn: (item: T, index: number) => KeyedPoolEntry<T>
 ) {
@@ -14,7 +39,8 @@ export function __reconcileList<T>(
     pools.set(poolId, pool as Map<unknown, KeyedPoolEntry>);
   }
 
-  const rawKeys = items.map(keyFn);
+  const list = Array.isArray(items) ? items : Array.from(items);
+  const rawKeys = list.map(keyFn);
   const seenCounts = new Map<unknown, number>();
   let hasDuplicates = false;
   const keys = rawKeys.map(rawKey => {
@@ -22,7 +48,7 @@ export function __reconcileList<T>(
     seenCounts.set(rawKey, count + 1);
     if (count === 0) return rawKey;
     hasDuplicates = true;
-    return `__dup_${String(rawKey)}_${count}`;
+    return getDuplicateKey(pool!, rawKey, count);
   });
 
   if (hasDuplicates) {
@@ -33,15 +59,19 @@ export function __reconcileList<T>(
 
   for (const [key, entry] of pool.entries()) {
     if (!nextKeys.has(key)) {
-      entry.cleanup?.();
+      try {
+        entry.cleanup?.();
+      } catch {
+        // Ensure DOM removal and remaining reconciliation proceed
+      }
       entry.el.parentNode?.removeChild(entry.el);
       pool.delete(key);
     }
   }
 
   let prevNode: ChildNode = anchor;
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
     const key = keys[i];
     let entry = pool.get(key);
 

@@ -1,7 +1,8 @@
 export type SharedStyleEntry = CSSStyleSheet | string;
 
 const sharedStyles: SharedStyleEntry[] = [];
-const activeRoots = new Set<ShadowRoot>();
+const activeRoots = new Set<WeakRef<ShadowRoot>>();
+const rootRefs = new WeakMap<ShadowRoot, WeakRef<ShadowRoot>>();
 
 function supportsAdoptedStyleSheets(root: ShadowRoot): boolean {
   return (
@@ -11,15 +12,20 @@ function supportsAdoptedStyleSheets(root: ShadowRoot): boolean {
   );
 }
 
+function serializeSheet(entry: SharedStyleEntry): string {
+  if (typeof entry === 'string') return entry;
+  try {
+    return Array.from(entry.cssRules || [])
+      .map(r => r.cssText)
+      .join('\n');
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Creates a constructable `CSSStyleSheet` from CSS text, falling back to the raw CSS string
  * in environments without Constructable Stylesheets support.
- *
- * @example
- * ```ts
- * const themeSheet = createStyleSheet(':host { font-family: system-ui, sans-serif; }');
- * registerSharedStyles(themeSheet);
- * ```
  */
 export function createStyleSheet(cssText: string): SharedStyleEntry {
   if (typeof CSSStyleSheet !== 'undefined' && typeof CSSStyleSheet.prototype.replaceSync === 'function') {
@@ -32,10 +38,14 @@ export function createStyleSheet(cssText: string): SharedStyleEntry {
 
 /**
  * Applies all registered shared stylesheets to a component's ShadowRoot using `adoptedStyleSheets`
- * (or a deduplicated `<style data-yaffa-shared>` fallback).
+ * (or a deduplicated `<style data-yaffa-shared>` fallback), prepended before component-scoped styles.
  */
 export function applySharedStyles(root: ShadowRoot): void {
-  activeRoots.add(root);
+  if (!rootRefs.has(root)) {
+    const ref = new WeakRef(root);
+    rootRefs.set(root, ref);
+    activeRoots.add(ref);
+  }
   if (sharedStyles.length === 0) return;
 
   if (supportsAdoptedStyleSheets(root)) {
@@ -49,18 +59,11 @@ export function applySharedStyles(root: ShadowRoot): void {
         sheets.push(entry);
       }
     }
-    const existing = Array.from(root.adoptedStyleSheets || []);
-    const merged = [...existing];
-    for (const s of sheets) {
-      if (!merged.includes(s)) merged.push(s);
-    }
-    root.adoptedStyleSheets = merged;
+    const existing = Array.from(root.adoptedStyleSheets || []).filter(s => !sheets.includes(s));
+    root.adoptedStyleSheets = [...sheets, ...existing];
   } else if (typeof document !== 'undefined') {
     const existingFallback = root.querySelector('style[data-yaffa-shared]');
-    const cssText = sharedStyles
-      .map(s => (typeof s === 'string' ? s : ''))
-      .filter(Boolean)
-      .join('\n');
+    const cssText = sharedStyles.map(serializeSheet).filter(Boolean).join('\n');
     if (cssText) {
       if (existingFallback) {
         existingFallback.textContent = cssText;
@@ -81,7 +84,12 @@ export function applySharedStyles(root: ShadowRoot): void {
 export function registerSharedStyles(...entries: SharedStyleEntry[]): void {
   const normalized = entries.map(e => (typeof e === 'string' ? createStyleSheet(e) : e));
   sharedStyles.push(...normalized);
-  for (const root of activeRoots) {
+  for (const ref of Array.from(activeRoots)) {
+    const root = ref.deref();
+    if (!root) {
+      activeRoots.delete(ref);
+      continue;
+    }
     applySharedStyles(root);
   }
 }
@@ -90,12 +98,31 @@ export function registerSharedStyles(...entries: SharedStyleEntry[]): void {
  * Unregisters a disconnected component's ShadowRoot so it can be garbage-collected.
  */
 export function unregisterSharedStylesRoot(root: ShadowRoot): void {
-  activeRoots.delete(root);
+  const ref = rootRefs.get(root);
+  if (ref) {
+    activeRoots.delete(ref);
+    rootRefs.delete(root);
+  }
 }
 
 /**
- * Clears all registered shared stylesheets (primarily useful in unit tests).
+ * Clears all registered shared stylesheets and removes them from live roots.
  */
 export function clearSharedStyles(): void {
+  const removedSheets = new Set(sharedStyles.filter((s): s is CSSStyleSheet => typeof s !== 'string'));
   sharedStyles.length = 0;
+  for (const ref of Array.from(activeRoots)) {
+    const root = ref.deref();
+    if (!root) {
+      activeRoots.delete(ref);
+      continue;
+    }
+    if (supportsAdoptedStyleSheets(root)) {
+      root.adoptedStyleSheets = Array.from(root.adoptedStyleSheets || []).filter(
+        s => !removedSheets.has(s)
+      );
+    } else {
+      root.querySelector('style[data-yaffa-shared]')?.remove();
+    }
+  }
 }

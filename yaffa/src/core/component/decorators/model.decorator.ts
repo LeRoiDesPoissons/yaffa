@@ -1,5 +1,6 @@
 interface ModelHost extends HTMLElement {
   [key: symbol]: unknown;
+  __inputProps?: Set<string>;
   __recordInputChange?: (prop: string, prev: unknown, current: unknown) => void;
 }
 
@@ -16,6 +17,12 @@ interface ModelHost extends HTMLElement {
  */
 export function Model() {
   return function (target: object, propertyKey: string) {
+    const host = target as ModelHost;
+    if (!Object.prototype.hasOwnProperty.call(target, '__inputProps')) {
+      host.__inputProps = new Set(host.__inputProps);
+    }
+    host.__inputProps!.add(propertyKey);
+
     const privateKey = Symbol(propertyKey);
     const eventName = `${propertyKey}Change`;
     Object.defineProperty(target, propertyKey, {
