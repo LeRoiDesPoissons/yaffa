@@ -28,6 +28,18 @@ function writeFile(filePath: string, content: string, dryRun: boolean) {
   console.log(`  ${colors.green('CREATE')} ${rel}`);
 }
 
+import { fileURLToPath } from 'node:url';
+
+function getCurrentYaffaVersion(): string {
+  try {
+    const pkgPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { version?: string };
+    return pkg.version || '1.0.0';
+  } catch {
+    return '1.0.0';
+  }
+}
+
 export function runNew(appName?: string, dryRun = false) {
   if (!appName) {
     console.error(`\nUsage: ${colors.cyan('yaffa new <app-name> [--dry-run]')}\n`);
@@ -35,9 +47,11 @@ export function runNew(appName?: string, dryRun = false) {
   }
 
   const root = path.resolve(process.cwd(), appName);
-  const safePkgName = JSON.stringify(appName);
-  const safeTitle = escapeHtml(appName);
-  const safeTsTitle = JSON.stringify(appName);
+  const pkgName = path.basename(root) || 'yaffa-app';
+  const safePkgName = JSON.stringify(pkgName);
+  const safeTitle = escapeHtml(pkgName);
+  const safeTsTitle = JSON.stringify(pkgName);
+  const yaffaVersion = getCurrentYaffaVersion();
   console.log(`\n${colors.bold(colors.cyan('Yaffa CLI'))} — Creating ${appName}\n`);
 
   writeFile(
@@ -53,7 +67,7 @@ export function runNew(appName?: string, dryRun = false) {
     "check": "yaffa check"
   },
   "dependencies": {
-    "@leroidespoissons/yaffa": "1.0.0"
+    "@leroidespoissons/yaffa": "^${yaffaVersion}"
   },
   "devDependencies": {
     "happy-dom": "21.0.4",

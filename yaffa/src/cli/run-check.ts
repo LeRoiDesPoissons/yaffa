@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  invalidateTypecheckCache,
   scanProjectRegistry,
   syncRouteTypesFile,
   transformComponentClass,
@@ -29,9 +30,21 @@ export function runCheck(rootDir = process.cwd()): boolean {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== 'dist') {
         walk(fullPath);
-      } else if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+      } else if (
+        entry.isFile() &&
+        entry.name.endsWith('.ts') &&
+        !entry.name.endsWith('.d.ts') &&
+        !entry.name.endsWith('.spec.ts') &&
+        !entry.name.endsWith('.test.ts')
+      ) {
         const code = fs.readFileSync(fullPath, 'utf-8');
-        const transformed = transformComponentClass(code);
+        let transformed;
+        try {
+          transformed = transformComponentClass(code, fullPath);
+        } catch (err) {
+          allErrors.push(`[Parse Error] ${fullPath}: ${err instanceof Error ? err.message : String(err)}`);
+          continue;
+        }
         if (!transformed.isComponent || !transformed.meta.templateUrl) continue;
 
         const htmlPath = path.resolve(path.dirname(fullPath), transformed.meta.templateUrl);
@@ -63,14 +76,23 @@ export function runCheck(rootDir = process.cwd()): boolean {
  */
 export function runCheckWatch(rootDir = process.cwd()): void {
   const srcRoot = path.resolve(rootDir, 'src');
+  if (!fs.existsSync(srcRoot)) {
+    console.error(`[yaffa check] No src/ directory found at ${srcRoot}`);
+    process.exit(1);
+  }
   runCheck(rootDir);
   console.log(`[yaffa check] Watching ${srcRoot} for changes...`);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   fs.watch(srcRoot, { recursive: true }, (_event, filename) => {
-    if (!filename || (!filename.endsWith('.ts') && !filename.endsWith('.html'))) return;
+    if (!filename) return;
+    if (filename.endsWith('yaffa-routes.d.ts')) return;
+    if (!filename.endsWith('.ts') && !filename.endsWith('.html')) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
+      if (filename.endsWith('.ts')) {
+        invalidateTypecheckCache(path.resolve(srcRoot, filename));
+      }
       console.log(`\n[yaffa check] Change detected in ${filename}, re-checking...`);
       runCheck(rootDir);
     }, 150);
