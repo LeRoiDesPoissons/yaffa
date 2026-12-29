@@ -1,4 +1,5 @@
 import { Action, ConnectableComponent, Dispatch, Listener, Reducer, Middleware, EffectAction, NextDispatch } from "./types";
+import { recordDevToolsEvent } from "../core/devtools/history";
 
 const elementCleanups = new WeakMap<object, Set<() => void>>();
 
@@ -11,6 +12,7 @@ export class Store<S, A extends Action = Action> {
   private isDispatching = false;
   private isNotifying = false;
   private notifyPending = false;
+  private hasRecordedInit = false;
   private dispatchFn: NextDispatch = () => {
     throw new Error('[yaffa/store] Dispatching while constructing middleware is not allowed.');
   };
@@ -40,33 +42,23 @@ export class Store<S, A extends Action = Action> {
       }
 
       if (!Object.is(nextState, prevState)) {
+        if (!this.hasRecordedInit) {
+          this.hasRecordedInit = true;
+          recordDevToolsEvent({
+            type: 'state',
+            label: '@@INIT',
+            detail: { state: prevState },
+            restore: () => this.replaceState(prevState),
+          });
+        }
         this.state = nextState;
-        if (this.isNotifying) {
-          this.notifyPending = true;
-          return;
-        }
-        this.isNotifying = true;
-        try {
-          let notifyPrev = prevState;
-          let guard = 0;
-          do {
-            this.notifyPending = false;
-            const current = this.state;
-            const snapshot = Array.from(this.listeners);
-            for (const listener of snapshot) {
-              if (!this.listeners.has(listener)) continue;
-              try {
-                listener(current, notifyPrev);
-              } catch (err) {
-                console.error('[yaffa/store] Subscriber error:', err);
-              }
-            }
-            notifyPrev = current;
-            guard++;
-          } while (this.notifyPending && guard < 100);
-        } finally {
-          this.isNotifying = false;
-        }
+        recordDevToolsEvent({
+          type: 'state',
+          label: (action as Action)?.type ?? 'dispatch',
+          detail: { action, prevState, nextState },
+          restore: () => this.replaceState(nextState),
+        });
+        this.notifySubscribers(prevState);
       }
     };
 
@@ -86,6 +78,46 @@ export class Store<S, A extends Action = Action> {
   /** Returns the current state snapshot. */
   public getState(): S {
     return this.state;
+  }
+
+  /**
+   * Replaces the store state directly (used by DevTools time-travel).
+   * Notifies all subscribers without re-running reducers or recording a new history entry.
+   */
+  public replaceState(nextState: S): void {
+    const prevState = this.state;
+    if (Object.is(nextState, prevState)) return;
+    this.state = nextState;
+    this.notifySubscribers(prevState);
+  }
+
+  private notifySubscribers(prevState: S): void {
+    if (this.isNotifying) {
+      this.notifyPending = true;
+      return;
+    }
+    this.isNotifying = true;
+    try {
+      let notifyPrev = prevState;
+      let guard = 0;
+      do {
+        this.notifyPending = false;
+        const current = this.state;
+        const snapshot = Array.from(this.listeners);
+        for (const listener of snapshot) {
+          if (!this.listeners.has(listener)) continue;
+          try {
+            listener(current, notifyPrev);
+          } catch (err) {
+            console.error('[yaffa/store] Subscriber error:', err);
+          }
+        }
+        notifyPrev = current;
+        guard++;
+      } while (this.notifyPending && guard < 100);
+    } finally {
+      this.isNotifying = false;
+    }
   }
 
   /** Dispatches a plain action or an {@link EffectAction} through the middleware chain. */

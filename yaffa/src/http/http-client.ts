@@ -7,6 +7,7 @@ import {
   OpenApiDocument,
   validateAgainstJsonSchema
 } from "./schema/openapi-schema";
+import { recordDevToolsRequest } from "../core/devtools/history";
 import { RequestInterceptor, ResponseInterceptor, HttpRequestOptions, HttpRequestConfig, RetryConfig, CacheKey } from "./types";
 
 interface CacheEntry {
@@ -489,6 +490,7 @@ export class HttpClient {
       }
     }
 
+    const startedAt = Date.now();
     try {
       let response = await fetch(fullUrl, {
         method: config.method,
@@ -502,6 +504,15 @@ export class HttpClient {
       }
 
       if (response.status === 204 || response.status === 205 || response.status === 304) {
+        recordDevToolsRequest({
+          kind: 'http',
+          method: config.method,
+          url: fullUrl,
+          status: response.status,
+          durationMs: Date.now() - startedAt,
+          ok: true,
+          payload: config.body,
+        });
         return undefined as T;
       }
 
@@ -526,8 +537,29 @@ export class HttpClient {
       }
 
       if (!response.ok) {
+        recordDevToolsRequest({
+          kind: 'http',
+          method: config.method,
+          url: fullUrl,
+          status: response.status,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+          payload: config.body,
+          error: `${response.status} ${response.statusText}`,
+        });
         throw new HttpError(response.status, response.statusText, data, fullUrl);
       }
+
+      recordDevToolsRequest({
+        kind: 'http',
+        method: config.method,
+        url: fullUrl,
+        status: response.status,
+        durationMs: Date.now() - startedAt,
+        ok: true,
+        payload: config.body,
+        response: data,
+      });
 
       if (matchedOp && this.apiSchema) {
         const respDef = matchedOp.responses?.[String(response.status)] ?? matchedOp.responses?.['200'];

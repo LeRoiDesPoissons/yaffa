@@ -1,11 +1,21 @@
 import { hmrRegistry } from "../component/hmr";
 import { Injector } from "../di";
 import { pipeRegistry } from "../pipes";
-import { mountDevToolsOverlay } from "./devtools-overlay";
+import { configureDevTools, mountDevToolsOverlay } from "./devtools-overlay";
+import {
+  clearDevToolsHistory,
+  DevToolsConfig,
+  getDevToolsRequests,
+  getHistoryState,
+  isProductionEnvironment,
+  jumpToHistory,
+  stepHistoryBack,
+  stepHistoryForward,
+} from "./history";
 import { getRenderStats, resetRenderStats } from "./profiler";
 
 export function attachDevtools(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isProductionEnvironment()) return;
   const globalWindow = window as unknown as Record<string, unknown>;
   globalWindow.__YAFFA__ = {
     components: () => {
@@ -21,8 +31,17 @@ export function attachDevtools(): void {
       stats: getRenderStats,
       reset: resetRenderStats
     },
-    openOverlay: () => {
-      const el = mountDevToolsOverlay();
+    history: {
+      state: getHistoryState,
+      back: stepHistoryBack,
+      forward: stepHistoryForward,
+      jump: jumpToHistory,
+      clear: clearDevToolsHistory,
+    },
+    requests: getDevToolsRequests,
+    configure: (config: DevToolsConfig) => configureDevTools(config),
+    openOverlay: (config?: DevToolsConfig) => {
+      const el = mountDevToolsOverlay(config);
       el?.toggle(true);
       return el;
     }
