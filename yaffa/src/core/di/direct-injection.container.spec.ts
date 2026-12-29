@@ -26,4 +26,19 @@ describe('DIContainer', () => {
     const container = new DIContainer();
     expect(() => container.resolve(A)).toThrow(/Circular dependency/);
   });
+
+  it('disposes cached service instances via onDestroy() when dispose() is called', () => {
+    let destroyed = false;
+    class ScopedService {
+      onDestroy() {
+        destroyed = true;
+      }
+    }
+    const root = new DIContainer();
+    const child = root.createChild([ScopedService]);
+    const inst = child.resolve(ScopedService);
+    expect(inst).toBeInstanceOf(ScopedService);
+    child.dispose();
+    expect(destroyed).toBe(true);
+  });
 });

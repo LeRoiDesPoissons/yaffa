@@ -13,7 +13,7 @@ Future features and enhancements identified for Yaffa.
 - [x] **Suspense & Async Boundaries (`<yaffa-suspense>`)** — Coordinate loading and error states across multiple `resource()` calls or lazy components.
 - [x] **Deferred Rendering (`*defer`)** — Defer loading and mounting below-the-fold components until viewport entry, idle time, or interaction.
 - [x] **Direct Fine-Grained DOM Updaters** — Bind `ref()` / `derived()` reads directly to individual text/attribute updaters to bypass component-wide dirty checks.
-- [ ] **Component-Scoped DI (`providers` on `@Component`)** — Hierarchical service instances scoped to a component subtree and disposed on unmount.
+- [x] **Component-Scoped DI (`providers` on `@Component`)** — Hierarchical service instances scoped to a component subtree and disposed on unmount.
 - [ ] **Built-in i18n** — Locale-aware `date`, `currency`, `number`, and `translate` pipes with reactive locale switching.
 
 ## Forms, Router & Data

@@ -34,6 +34,18 @@ export class DIContainer {
     return child;
   }
 
+  /** Disposes all cached instances in this container (calling `onDestroy()` or `dispose()` if present). */
+  public dispose(): void {
+    for (const instance of this.instances.values()) {
+      if (instance && typeof instance === 'object') {
+        const rec = instance as { onDestroy?: () => void; dispose?: () => void };
+        rec.onDestroy?.();
+        rec.dispose?.();
+      }
+    }
+    this.instances.clear();
+  }
+
   /** Resolves and caches an instance for the given class or {@link InjectionToken}. */
   public resolve<T>(token: ProviderToken<T>): T {
     if (this.instances.has(token)) {

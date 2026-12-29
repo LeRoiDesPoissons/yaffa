@@ -3,6 +3,8 @@ import { directiveRegistry } from "../directives/directive-registry";
 import { ActiveDirectiveHandle } from "../directives/types";
 import { applySharedStyles } from "../styles/shared-styles";
 import { YAFFA_ERROR_EVENT, YaffaErrorEventDetail } from "../boundaries/error-boundary";
+import { DIContainer, Injector } from "../di";
+import type { Provider, ProviderToken } from "../di/types";
 import { hmrRegistry } from "./hmr";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { effect } from "../reactivity/effect";
@@ -138,6 +140,7 @@ export abstract class BaseComponent extends SafeHTMLElement {
   public __proxy: this;
   public __root: ShadowRoot;
   public __refs: Record<string, HTMLElement | undefined> = {};
+  public __injector?: DIContainer;
   public __triggerUpdate: Subscriber;
   public __keyedPools = new Map<string, Map<unknown, KeyedPoolEntry>>();
   private __pendingChanges: Record<string, SimpleChange> = {};
@@ -177,6 +180,47 @@ export abstract class BaseComponent extends SafeHTMLElement {
   public __bindEffect(fn: () => void): void {
     const stop = effect(fn);
     this.__registerCleanup(stop);
+  }
+
+  /**
+   * Initializes a component-scoped child `DIContainer` inheriting from the nearest ancestor
+   * component injector (or the root `Injector`) and disposes it automatically on unmount.
+   */
+  public __initScopedInjector(providers: Provider[]): DIContainer {
+    const parent = this.__findParentInjector();
+    const scoped = parent.createChild(providers);
+    this.__injector = scoped;
+    this.__registerCleanup(() => {
+      scoped.dispose();
+      if (this.__injector === scoped) {
+        this.__injector = undefined;
+      }
+    });
+    return scoped;
+  }
+
+  /**
+   * Resolves a service or `InjectionToken` from this component's scoped injector,
+   * walking up the component/Shadow DOM tree to the root `Injector`.
+   */
+  public inject<T>(token: ProviderToken<T>): T {
+    const container = this.__injector ?? this.__findParentInjector();
+    return container.resolve(token);
+  }
+
+  private __findParentInjector(): DIContainer {
+    let cursor: Node | null = this.parentNode;
+    while (cursor) {
+      if (cursor instanceof BaseComponent && cursor.__injector) {
+        return cursor.__injector;
+      }
+      if ('host' in cursor && (cursor as ShadowRoot).host) {
+        cursor = (cursor as ShadowRoot).host;
+      } else {
+        cursor = cursor.parentNode;
+      }
+    }
+    return Injector;
   }
 
   public __applyDirective(el: HTMLElement, name: string, initialValue: unknown): ActiveDirectiveHandle {
