@@ -1,7 +1,11 @@
 {
   "name": "@leroidespoissons/yaffa",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "type": "module",
+  "sideEffects": [
+    "./dist/core/index.js",
+    "./dist/router/index.js"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/LeRoiDesPoissons/yaffa.git",

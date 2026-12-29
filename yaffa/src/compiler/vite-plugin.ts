@@ -7,6 +7,7 @@ import { invalidateTypecheckCache, typeCheckTemplate } from './typecheck';
 import { validateTemplateTags } from './tag-validator';
 import { scanProjectRegistry } from './scan-project-registry';
 import { syncRouteTypesFile } from './scan-project-routes';
+import { buildYaffaManifest, yaffaManualChunks } from './bundle-optimizer';
 import { ProjectRegistry, YaffaPluginOptions, YaffaVitePlugin } from './types';
 
 function normalizeAssetKey(filePath: string): string {
@@ -22,6 +23,8 @@ function normalizeAssetKey(filePath: string): string {
  */
 export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
   const enableTypecheck = options.typecheck ?? true;
+  const optimizeBundle = options.optimizeBundle ?? true;
+  const emitManifest = options.manifest ?? true;
   let cachedRegistry: ProjectRegistry | null = null;
   let projectRoot = process.cwd();
   const assetToComponent = new Map<string, Set<string>>();
@@ -38,6 +41,34 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
   const plugin: Plugin = {
     name: 'vite-plugin-yaffa',
     enforce: 'pre',
+
+    config() {
+      if (!optimizeBundle) return;
+      return {
+        build: {
+          rollupOptions: {
+            output: {
+              entryFileNames: 'assets/[name]-[hash].js',
+              chunkFileNames: 'assets/[name]-[hash].js',
+              assetFileNames: 'assets/[name]-[hash][extname]',
+              manualChunks: yaffaManualChunks
+            }
+          }
+        }
+      };
+    },
+
+    generateBundle(_outputOptions, bundle) {
+      if (!emitManifest) return;
+      const manifest = buildYaffaManifest(
+        bundle as Parameters<typeof buildYaffaManifest>[0]
+      );
+      this.emitFile({
+        type: 'asset',
+        fileName: 'yaffa-manifest.json',
+        source: JSON.stringify(manifest, null, 2) + '\n'
+      });
+    },
 
     configResolved(config) {
       projectRoot = config.root || process.cwd();

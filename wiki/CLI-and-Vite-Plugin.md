@@ -65,3 +65,11 @@ When bootstrapped via `bootstrapModule()`, Yaffa attaches `window.__YAFFA__`:
 - `window.__YAFFA__.components()` — Inspect all mounted component instances and their reactive state
 - `window.__YAFFA__.injector` — Inspect the root `DIContainer`
 - `window.__YAFFA__.pipes` — Inspect registered pipes
+
+
+## Client Bundle Optimization & Integrity Manifest
+
+`YaffaPlugin()` automatically configures production builds for deterministic chunk splitting and long-term caching:
+- Splits `@leroidespoissons/yaffa` into `yaffa-runtime-[hash].js` and third-party `node_modules` into `vendor-[hash].js`
+- Emits `dist/yaffa-manifest.json` containing deterministic SHA-256 `integrity` checksums and byte sizes for every emitted chunk and asset
+- Opt out with `YaffaPlugin({ optimizeBundle: false, manifest: false })`
