@@ -1,9 +1,9 @@
 ## Quick start
 ### Quick Start with the CLI
 
-Scaffold a new YAF project in seconds:
+Scaffold a new YAFFA project in seconds:
 ```bash
-npx yaf new my-app
+npx YAFFA new my-app
 cd my-app
 npm install
 npm run dev
@@ -12,28 +12,28 @@ npm run dev
 #### Project & Diagnostic Commands
 
 ```bash
-yaf dev                            # Start the Vite dev server
-yaf build                          # Build the app for production
-yaf test                           # Run Vitest unit tests (--watch for watch mode)
-yaf check [--watch]                # Validate & typecheck all component templates
-yaf doctor                         # Verify tsconfig.json, vite.config.ts, and environment
-yaf routes                         # Print resolved routes from *.module.ts files
-yaf --version                      # Print CLI version
+YAFFA dev                            # Start the Vite dev server
+YAFFA build                          # Build the app for production
+YAFFA test                           # Run Vitest unit tests (--watch for watch mode)
+YAFFA check [--watch]                # Validate & typecheck all component templates
+YAFFA doctor                         # Verify tsconfig.json, vite.config.ts, and environment
+YAFFA routes                         # Print resolved routes from *.module.ts files
+YAFFA --version                      # Print CLI version
 ```
 
-#### Generating Schematics (yaf g)
+#### Generating Schematics (YAFFA g)
 
-Generate components (with `.spec.ts`), services, feature modules, Redux stores, pipes, route guards, resolvers, HTTP interceptors, or DI tokens from your project root—YAF automatically imports and registers components, services, and stores into your nearest `*.module.ts`:
+Generate components (with `.spec.ts`), services, feature modules, Redux stores, pipes, route guards, resolvers, HTTP interceptors, or DI tokens from your project root—YAFFA automatically imports and registers components, services, and stores into your nearest `*.module.ts`:
 ```bash
-yaf g component shared/modal       # Creates .ts, .html, .scss, .spec.ts & adds to declarations
-yaf g service core/auth            # Creates @Injectable() service & adds to providers
-yaf g store tasks/tasks            # Creates Redux Store & adds to providers
-yaf g module admin                 # Creates a feature @Module() with forChild()
-yaf g pipe shared/truncate         # Creates a custom @Pipe()
-yaf g guard core/auth              # Creates a route guard
-yaf g resolver tasks/task          # Creates a route data resolver
-yaf g interceptor core/auth        # Creates an HTTP request interceptor
-yaf g token core/api-url           # Creates a typed InjectionToken
+YAFFA g component shared/modal       # Creates .ts, .html, .scss, .spec.ts & adds to declarations
+YAFFA g service core/auth            # Creates @Injectable() service & adds to providers
+YAFFA g store tasks/tasks            # Creates Redux Store & adds to providers
+YAFFA g module admin                 # Creates a feature @Module() with forChild()
+YAFFA g pipe shared/truncate         # Creates a custom @Pipe()
+YAFFA g guard core/auth              # Creates a route guard
+YAFFA g resolver tasks/task          # Creates a route data resolver
+YAFFA g interceptor core/auth        # Creates an HTTP request interceptor
+YAFFA g token core/api-url           # Creates a typed InjectionToken
 ```
 
 Flags: `--dry-run` (preview without writing), `--skip-tests` (omit `.spec.ts` on component), `--flat` (no subfolder on component).
@@ -61,12 +61,12 @@ Flags: `--dry-run` (preview without writing), `--skip-tests` (omit `.spec.ts` on
 
 ```typescript
 import { defineConfig } from 'vitest/config';
-import { YafPlugin, yafTestConfig } from 'yaf/vite';
+import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({
-  plugins: [YafPlugin()],
+  plugins: [YaffaPlugin()],
   optimizeDeps: {
-    exclude: ['yaf']
+    exclude: ['YAFFA']
   },
   server: {
     proxy: {
@@ -77,6 +77,6 @@ export default defineConfig({
       }
     }
   },
-  test: yafTestConfig()
+  test: yaffaTestConfig()
 });
 ```

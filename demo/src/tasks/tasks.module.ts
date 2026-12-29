@@ -1,4 +1,4 @@
-import { Module, createFeatureModule } from '@leroidespoissons/yaf/core';
+import { Module, createFeatureModule } from '@leroidespoissons/yaffa/core';
 import { TaskCardComponent, TaskDetailComponent, TaskListComponent } from './components';
 import { TasksStore } from './task.store';
 

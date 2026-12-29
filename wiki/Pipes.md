@@ -1,4 +1,4 @@
-# Pipes (`yaf/core`)
+# Pipes (`@leroidespoissons/yaffa/core`)
 
 Pipes transform values directly inside template interpolations (`{{ expr | pipeName:arg1:arg2 }}`).
 
@@ -6,18 +6,18 @@ Pipes transform values directly inside template interpolations (`{{ expr | pipeN
 
 | Pipe | Usage Example | Output |
 | :--- | :--- | :--- |
-| `uppercase` | `{{ 'yaf' \| uppercase }}` | `YAF` |
-| `lowercase` | `{{ 'YAF' \| lowercase }}` | `yaf` |
+| `uppercase` | `{{ 'YAFFA' \| uppercase }}` | `YAFFA` |
+| `lowercase` | `{{ 'YAFFA' \| lowercase }}` | `YAFFA` |
 | `json` | `{{ user \| json }}` | Pretty-printed JSON (safe on circular refs) |
 | `currency` | `{{ 19.99 \| currency:'EUR':'de-DE' }}` | `19,99 €` (formatters are memoized) |
 | `date` | `{{ createdAt \| date:'en-US' }}` | Formatted date (supports `Date`, ISO string, or epoch `number`) |
 
 ## Creating a Custom Pipe
 
-Generate a pipe with `yaf g pipe shared/truncate` or create one manually:
+Generate a pipe with `YAFFA g pipe shared/truncate` or create one manually:
 
 ```typescript
-import { Pipe, PipeTransform } from 'yaf/core';
+import { Pipe, PipeTransform } from '@leroidespoissons/yaffa/core';
 
 @Pipe({ name: 'truncate' })
 export class TruncatePipe implements PipeTransform {

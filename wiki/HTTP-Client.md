@@ -1,19 +1,19 @@
-# HTTP Client (`yaf/http`)
+# HTTP Client (`@leroidespoissons/yaffa/http`)
 
 `HttpClient` is an `@Injectable()` fetch wrapper with typed methods, interceptors, exponential-backoff retries, request timeouts, and hierarchical `CacheKey` caching.
 
 ## Configuration & Interceptors
 
 ```typescript
-import { Injectable } from 'yaf/core';
-import { HttpClient } from 'yaf/http';
+import { Injectable } from '@leroidespoissons/yaffa/core';
+import { HttpClient } from '@leroidespoissons/yaffa/http';
 
 @Injectable()
 export class TaskApiService {
   constructor(private http: HttpClient) {
     this.http.configure({
       baseUrl: '/api',
-      headers: { 'X-Client': 'YAF' }
+      headers: { 'X-Client': 'YAFFA' }
     });
 
     this.http.addRequestInterceptor(config => ({
@@ -49,7 +49,7 @@ const tasks = await this.http.get<Task[]>('/todos', {
 - **Error Handling**: Non-2xx responses throw `HttpError` with `status`, `statusText`, `data`, and `url`.
 
 ```typescript
-import { HttpError } from 'yaf/http';
+import { HttpError } from '@leroidespoissons/yaffa/http';
 
 try {
   await this.http.post('/todos', { title: 'New Task' });

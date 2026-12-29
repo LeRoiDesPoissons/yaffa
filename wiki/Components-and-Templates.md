@@ -1,11 +1,11 @@
 # Components & Templates
 
-YAF components are compiled at build time into native Web Components (`HTMLElement` subclasses) with open Shadow DOM encapsulation and direct, zero-VDOM DOM update functions.
+YAFFA components are compiled at build time into native Web Components (`HTMLElement` subclasses) with open Shadow DOM encapsulation and direct, zero-VDOM DOM update functions.
 
 ## Defining a Component
 
 ```typescript
-import { Component, Prop, Emit, Emitter } from 'yaf/core';
+import { Component, Prop, Emit, Emitter } from '@leroidespoissons/yaffa/core';
 
 @Component({
   selector: 'task-card',
@@ -137,7 +137,7 @@ Nested `*for` loops automatically isolate their keyed DOM pools per outer row:
 Use `@Reflect()` and `@On()` to bind state and listeners directly to the component's host element:
 
 ```typescript
-import { Component, Reflect, On } from 'yaf/core';
+import { Component, Reflect, On } from '@leroidespoissons/yaffa/core';
 
 @Component({
   selector: 'app-pill',

@@ -1,5 +1,5 @@
-import { Injectable } from '@leroidespoissons/yaf/core';
-import { Store, effectActionMiddleware, createEffectAction } from '@leroidespoissons/yaf/store';
+import { Injectable } from '@leroidespoissons/yaffa/core';
+import { Store, effectActionMiddleware, createEffectAction } from '@leroidespoissons/yaffa/store';
 import { TaskApiService, Task } from '../core/api.service';
 
 export type TaskFilter = 'all' | 'completed' | 'active';

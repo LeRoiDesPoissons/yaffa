@@ -27,7 +27,7 @@ function joinPaths(base: string, seg: string): string {
 export function runRoutes(rootDir = process.cwd()): void {
   const srcRoot = path.resolve(rootDir, 'src');
   if (!fs.existsSync(srcRoot)) {
-    console.error(`[yaf routes] No src/ directory found at ${srcRoot}`);
+    console.error(`[yaffa routes] No src/ directory found at ${srcRoot}`);
     return;
   }
 
@@ -88,7 +88,7 @@ export function runRoutes(rootDir = process.cwd()): void {
     }
   }
 
-  console.log(`\n${colors.bold(colors.cyan('YAF Routes'))}\n`);
+  console.log(`\n${colors.bold(colors.cyan('YAFFA Routes'))}\n`);
   if (routes.length === 0) {
     console.log('  No routes found in *.module.ts files.\n');
     return;

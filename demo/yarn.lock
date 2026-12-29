@@ -305,7 +305,7 @@
     "@jridgewell/resolve-uri" "^3.1.0"
     "@jridgewell/sourcemap-codec" "^1.4.14"
 
-"@leroidespoissons/yaf@file:../yaf":
+"@leroidespoissons/yaffa@file:../yaf":
   version "0.1.0"
   dependencies:
     "@babel/core" "^7.24.0"

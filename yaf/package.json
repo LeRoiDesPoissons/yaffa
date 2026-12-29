@@ -1,17 +1,17 @@
 {
-  "name": "@leroidespoissons/yaf",
+  "name": "@leroidespoissons/yaffa",
   "version": "0.1.0",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LeRoiDesPoissons/YaF.git",
+    "url": "https://github.com/LeRoiDesPoissons/yaffa.git",
     "directory": "yaf"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },
   "bin": {
-    "yaf": "./dist/cli/index.js"
+    "yaffa": "./dist/cli/index.js"
   },
   "files": [
     "dist"

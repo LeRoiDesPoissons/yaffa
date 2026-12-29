@@ -1,20 +1,20 @@
 # Getting Started
 
-This guide covers scaffolding a new YAF app with the CLI or configuring an existing Vite + TypeScript project manually.
+This guide covers scaffolding a new YAFFA app with the CLI or configuring an existing Vite + TypeScript project manually.
 
 ## Quick Start with the CLI
 
 ```bash
-npx yaf new my-app
+npx YAFFA new my-app
 cd my-app
 npm install
-yaf dev
+YAFFA dev
 ```
 
 Verify your project configuration at any time with:
 
 ```bash
-yaf doctor
+YAFFA doctor
 ```
 
 ## Manual Setup
@@ -40,16 +40,16 @@ Enable `experimentalDecorators` and disable `useDefineForClassFields` so class f
 
 ### 2. Vite & Vitest Configuration (`vite.config.ts`)
 
-Register `YafPlugin()` and exclude `yaf` from `optimizeDeps` so singleton registries (`Injector`, `Router`, `pipeRegistry`) are never duplicated during dev pre-bundling:
+Register `YaffaPlugin()` and exclude `YAFFA` from `optimizeDeps` so singleton registries (`Injector`, `Router`, `pipeRegistry`) are never duplicated during dev pre-bundling:
 
 ```typescript
 import { defineConfig } from 'vitest/config';
-import { YafPlugin, yafTestConfig } from 'yaf/vite';
+import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({
-  plugins: [YafPlugin()],
+  plugins: [YaffaPlugin()],
   optimizeDeps: {
-    exclude: ['yaf']
+    exclude: ['YAFFA']
   },
   server: {
     proxy: {
@@ -60,14 +60,14 @@ export default defineConfig({
       }
     }
   },
-  test: yafTestConfig()
+  test: yaffaTestConfig()
 });
 ```
 
 ### 3. Bootstrap Entrypoint (`src/main.ts`)
 
 ```typescript
-import { bootstrapModule } from 'yaf/core';
+import { bootstrapModule } from '@leroidespoissons/yaffa/core';
 import { AppModule } from './app.module';
 
 bootstrapModule(AppModule, 'body');

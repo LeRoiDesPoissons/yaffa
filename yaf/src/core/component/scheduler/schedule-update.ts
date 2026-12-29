@@ -8,7 +8,7 @@ function flushQueue() {
     while (updateQueue.size > 0) {
       if (++iterations > MAX_FLUSH_ITERATIONS) {
         updateQueue.clear();
-        console.error('[yaf/scheduler] Infinite update loop detected and aborted after 100 iterations.');
+        console.error('[yaffa/scheduler] Infinite update loop detected and aborted after 100 iterations.');
         break;
       }
       const batch = Array.from(updateQueue);
@@ -17,7 +17,7 @@ function flushQueue() {
         try {
           update();
         } catch (err) {
-          console.error('[yaf/scheduler] Error during component update:', err);
+          console.error('[yaffa/scheduler] Error during component update:', err);
         }
       }
     }

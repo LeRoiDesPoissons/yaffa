@@ -1,9 +1,9 @@
-# YAF — Yet Another Framework Wiki
+# YAFFA — Yet Another Frontend Framework Again Wiki
 
-Welcome to the official documentation wiki for **YAF**, a lightweight, compiled TypeScript frontend framework built on native Web Components, Shadow DOM encapsulation, Proxy + fine-grained reactivity, and zero-VDOM surgical DOM updates.
+Welcome to the official documentation wiki for **YAFFA**, a lightweight, compiled TypeScript frontend framework built on native Web Components, Shadow DOM encapsulation, Proxy + fine-grained reactivity, and zero-VDOM surgical DOM updates.
 
 > [!NOTE]
-> YAF is an experimental framework inspired by Angular's class-and-decorator architecture, designed to be small, readable, and easy to hack on.
+> YAFFA is an experimental framework inspired by Angular's class-and-decorator architecture, designed to be small, readable, and easy to hack on.
 
 ## Documentation Map
 
@@ -19,14 +19,14 @@ Welcome to the official documentation wiki for **YAF**, a lightweight, compiled 
 | [[Reactive-Forms]] | `Form`, `FormField`, `Validators`, `[formControl]` binding |
 | [[Pipes]] | Built-in pipes (`uppercase`, `lowercase`, `json`, `currency`, `date`) and custom `@Pipe()` |
 | [[Testing]] | `TestHarness`, `ComponentFixture`, mocking providers, querying Shadow DOM in Vitest |
-| [[CLI-and-Vite-Plugin]] | `yaf` CLI commands, schematics, `YafPlugin()`, template typechecking, HMR, devtools |
+| [[CLI-and-Vite-Plugin]] | `YAFFA` CLI commands, schematics, `YaffaPlugin()`, template typechecking, HMR, devtools |
 
 ## Package Entry Points
 
-- `yaf/core` — Components, decorators, modules, DI, reactivity, pipes, devtools
-- `yaf/router` — `Router`, `CurrentNavigation`, `<router-outlet>`, `<router-link>`
-- `yaf/store` — Redux-style `Store`, `createStore`, `createEffectAction`, `effectActionMiddleware`
-- `yaf/http` — `HttpClient`, `HttpError`, interceptors, caching, retries
-- `yaf/forms` — `Form`, `FormField`, `Validators`
-- `yaf/testing` — `TestHarness`, `ComponentFixture`
-- `yaf/vite` — `YafPlugin`, `yafTestConfig`
+- `@leroidespoissons/yaffa/core` — Components, decorators, modules, DI, reactivity, pipes, devtools
+- `@leroidespoissons/yaffa/router` — `Router`, `CurrentNavigation`, `<router-outlet>`, `<router-link>`
+- `@leroidespoissons/yaffa/store` — Redux-style `Store`, `createStore`, `createEffectAction`, `effectActionMiddleware`
+- `@leroidespoissons/yaffa/http` — `HttpClient`, `HttpError`, interceptors, caching, retries
+- `@leroidespoissons/yaffa/forms` — `Form`, `FormField`, `Validators`
+- `@leroidespoissons/yaffa/testing` — `TestHarness`, `ComponentFixture`
+- `@leroidespoissons/yaffa/vite` — `YaffaPlugin`, `yaffaTestConfig`

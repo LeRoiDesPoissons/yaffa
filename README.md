@@ -1,6 +1,6 @@
-### YAF — Yet Another Framework
+### YAFFA — Yet Another Frontend Framework Again
 
-YAF is a lightweight, compiled TypeScript frontend framework that combines class-and-decorator ergonomics with **Proxy-based microtask reactivity and zero-VDOM surgical DOM updates**, compiled directly into native Web Components with Shadow DOM encapsulation.
+YAFFA is a lightweight, compiled TypeScript frontend framework that combines class-and-decorator ergonomics with **Proxy-based microtask reactivity and zero-VDOM surgical DOM updates**, compiled directly into native Web Components with Shadow DOM encapsulation.
 
 It is HEAVILY inspired by Angular because I do like it the most of all the FE frameworks I've used so far.
 
@@ -10,9 +10,9 @@ _another disclaimer, although I started implementation fully myself I did need t
 
 ## Core Architecture
 
-- Compile-Time DOM Generation (yaf/vite): A Vite plugin parses @Component decorators, external .html templates, and .scss stylesheets into direct DOM creation and update instructions.
-- Proxy Reactivity & Batching (yaf/core): Deep Proxy wrappers intercept property and array mutations, batching DOM updates via queueMicrotask.
-- Modular Entry Points: Cleanly separated sub-packages (yaf/core, yaf/router, yaf/store, yaf/http, yaf/forms, yaf/testing, yaf/vite) plus an integrated CLI (yaf).
+- Compile-Time DOM Generation (@leroidespoissons/yaffa/vite): A Vite plugin parses @Component decorators, external .html templates, and .scss stylesheets into direct DOM creation and update instructions.
+- Proxy Reactivity & Batching (@leroidespoissons/yaffa/core): Deep Proxy wrappers intercept property and array mutations, batching DOM updates via queueMicrotask.
+- Modular Entry Points: Cleanly separated sub-packages (@leroidespoissons/yaffa/core, @leroidespoissons/yaffa/router, @leroidespoissons/yaffa/store, @leroidespoissons/yaffa/http, @leroidespoissons/yaffa/forms, @leroidespoissons/yaffa/testing, @leroidespoissons/yaffa/vite) plus an integrated CLI (YAFFA).
 
 
 ## Installation & Setup
@@ -38,15 +38,15 @@ Include libs to support features.
 
 ### 2. Configure vite.config.ts
 
-Add `YafPlugin()` to your Vite configuration:
+Add `YaffaPlugin()` to your Vite configuration:
 ```typescript
 import { defineConfig } from 'vite';
-import { YafPlugin } from 'yaf/vite';
+import { YaffaPlugin } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({
-  plugins: [YafPlugin()],
+  plugins: [YaffaPlugin()],
   optimizeDeps: {
-    exclude: ['yaf']
+    exclude: ['YAFFA']
   }
 });
 ```
@@ -54,7 +54,7 @@ export default defineConfig({
 ## Package Overview
 
 Sub-package	Purpose
-#### yaf/core
+#### @leroidespoissons/yaffa/core
   - `@Component`, `@Module`, `@Injectable`, `@Pipe`
   - `@Prop`, `@Emit`, `@Observe`, `@Reflect`, `@On`
   - `Emitter`, `bootstrapModule`, `createFeatureModule`
@@ -63,38 +63,38 @@ Sub-package	Purpose
   - Built-in pipes: `uppercase`, `lowercase`, `json`, `currency`, `date`
   - Lifecycle interfaces (`OnMount`, `OnChanges`, `OnUnmount`)
   - Native `<slot>` content projection
-#### yaf/router
+#### @leroidespoissons/yaffa/router
   - `Router`, `CurrentNavigation`, `<router-outlet>`, `<router-link>`
   - Query parameters on `Router.navigate()` & `<router-link [query]>` with `mergeQuery` support
   - Nested child routes, dynamic `:params`, `redirectTo`, `title`, scroll restoration
   - `canActivate` & `canDeactivate` route guards, `resolve` data resolvers
   - Reactive `CurrentNavigation` (`nav.query`, `nav.params`, `nav.data`) & `Router.subscribe()`
   - Lazy loading (`loadModule`, `loadComponent`)
-#### yaf/store
+#### @leroidespoissons/yaffa/store
   - Redux-style `Store`, `createStore`, `effectActionMiddleware`, `createEffectAction`
   - `store.connect(this)` for automatic batched component updates
-#### yaf/http
+#### @leroidespoissons/yaffa/http
   - Injectable `HttpClient` with typed `get`/`post`/`put`/`patch`/`delete` methods
   - Request/response interceptors, `Blob`/`URLSearchParams`/`FormData` body support, and `+json` / empty-body handling
   - Exponential-backoff retries and bounded hierarchical `CacheKey` caching with race-safe invalidation
-#### yaf/vite
+#### @leroidespoissons/yaffa/vite
   - Build-time AST transformer & smart expression compiler
-  - `ts-morph` control-flow template type-checker (toggleable via `YafPlugin({ typecheck: false })`)
+  - `ts-morph` control-flow template type-checker (toggleable via `YaffaPlugin({ typecheck: false })`)
   - Custom element tag validator with `line:column` diagnostics, and state-preserving HMR.
 
-#### yaf/testing
+#### @leroidespoissons/yaffa/testing
   - `TestHarness` and `ComponentFixture` for mounting components, mocking providers,
   - flushing microtasks (`whenStable()`), and querying Shadow DOM in Vitest.
-#### yaf CLI
-  - `yaf new`, `yaf dev`, `yaf build`, `yaf test`, `yaf check [--watch]`, `yaf doctor`, `yaf routes`
-  - `yaf g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)
+#### YAFFA CLI
+  - `YAFFA new`, `YAFFA dev`, `YAFFA build`, `YAFFA test`, `YAFFA check [--watch]`, `YAFFA doctor`, `YAFFA routes`
+  - `YAFFA g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)
 
 
 
 ## Feature Guide
 
 
-### 1. Components, Templates & Content Projection (yaf/core)
+### 1. Components, Templates & Content Projection (@leroidespoissons/yaffa/core)
 
 Components pair a TypeScript class with external .html and .scss files scoped automatically via Shadow DOM. Native <slot> and named <slot name="..."> elements project light-DOM children cleanly:
 ```html
@@ -119,7 +119,7 @@ Components pair a TypeScript class with external .html and .scss files scoped au
 - Conditionals: `*if="!isLoading && user"` with optional adjacent `*else` sibling
 - Keyed & Nested Loops: `*for="item of items; index as i; trackBy: item.id"` (per-row isolated pools for nested `*for`)
 
-### 2. Reactivity, Lifecycle & Dependency Injection (yaf/core)
+### 2. Reactivity, Lifecycle & Dependency Injection (@leroidespoissons/yaffa/core)
 
 Alongside Proxy reactivity on component properties, you can use fine-grained refs and async resources with automatic dependency cleanup when effects dispose, branches switch, or components unmount:
 ```typescript
@@ -142,7 +142,7 @@ const API_URL = new InjectionToken<string>('API_URL');
 export class AppModule {}
 ```
 
-### 3. Routing (yaf/router)
+### 3. Routing (@leroidespoissons/yaffa/router)
 
 Supports nested outlets, dynamic `:params`, query parameters (`Router.navigate(to, { query, mergeQuery, replace })` and `<router-link [query]>`), `redirectTo`, `title`, `canActivate`, `canDeactivate`, `resolve`, scroll restoration, `CurrentNavigation`, `Router.subscribe()`, and feature module sub-routes via `forChild('/prefix')`:
 ```typescript
@@ -179,7 +179,7 @@ export class TasksComponent {
 }
 ```
 
-### 4. Global Redux Store (yaf/store)
+### 4. Global Redux Store (@leroidespoissons/yaffa/store)
 
 ```typescript
 @Injectable()
@@ -191,7 +191,7 @@ export class AppStore extends Store<AppState, AppAction> {
 ```
 Call `this.store.connect(this)` inside `onMount()` to automatically schedule batched DOM updates whenever state changes.
 
-### 5. HTTP Client (yaf/http)
+### 5. HTTP Client (@leroidespoissons/yaffa/http)
 
 ```typescript
 const tasks = await this.http.get<Task[]>('/todos', {
@@ -205,7 +205,7 @@ const tasks = await this.http.get<Task[]>('/todos', {
 this.http.invalidateCache(['tasks', 'list']);
 ```
 
-### 6. Reactive Forms (yaf/forms)
+### 6. Reactive Forms (@leroidespoissons/yaffa/forms)
 
 ```typescript
 form = new Form({
@@ -214,7 +214,7 @@ form = new Form({
 });
 ```
 
-### 7. Component Unit Testing (yaf/testing)
+### 7. Component Unit Testing (@leroidespoissons/yaffa/testing)
 
 `TestHarness.configureTestingModule()` supports full `Provider` definitions (`useValue`, `useClass`, `useFactory`, and `InjectionToken`) and automatically resets `Injector`, registered modules, and `Router` state between tests:
 
@@ -228,19 +228,19 @@ describe('TaskCardComponent', () => {
 
   it('renders task title', async () => {
     const fixture = TestHarness.createComponent(TaskCardComponent);
-    fixture.componentInstance.task = { id: 1, title: 'Ship YAF v1.0', completed: false };
+    fixture.componentInstance.task = { id: 1, title: 'Ship YAFFA v1.0', completed: false };
     await fixture.whenStable();
 
-    expect(fixture.shadowRoot.textContent).toContain('Ship YAF v1.0');
+    expect(fixture.shadowRoot.textContent).toContain('Ship YAFFA v1.0');
   });
 });
 ```
 
-### 8. Devtools & Runtime Diagnostics (yaf/core)
+### 8. Devtools & Runtime Diagnostics (@leroidespoissons/yaffa/core)
 
-When an app bootstraps via `bootstrapModule()`, YAF attaches `window.__YAF__` for inspecting live state in the browser console:
-- `window.__YAF__.components()` — inspect all mounted component instances and their reactive state
-- `window.__YAF__.injector` — inspect the root `DIContainer`
-- `window.__YAF__.pipes` — inspect registered pipes
+When an app bootstraps via `bootstrapModule()`, YAFFA attaches `window.__YAFFA__` for inspecting live state in the browser console:
+- `window.__YAFFA__.components()` — inspect all mounted component instances and their reactive state
+- `window.__YAFFA__.injector` — inspect the root `DIContainer`
+- `window.__YAFFA__.pipes` — inspect registered pipes
 
 Runtime guards automatically warn on duplicate `*for` `trackBy` keys and abort infinite update loops.

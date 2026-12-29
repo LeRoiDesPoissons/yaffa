@@ -21,7 +21,7 @@ export function registerModule(modOrWrapper: ModuleImport, inheritedBasePath = '
 
   const meta = (moduleClass as ModuleConstructor).__moduleMeta;
   if (!meta) {
-    throw new Error(`[YaF] ${moduleClass.name} is not decorated with @Module()`);
+    throw new Error(`[YAFFA] ${moduleClass.name} is not decorated with @Module()`);
   }
 
   meta.imports?.forEach(importedMod => registerModule(importedMod, effectiveBasePath));
@@ -40,7 +40,7 @@ export function registerModule(modOrWrapper: ModuleImport, inheritedBasePath = '
     const selector = (comp as ComponentConstructor).__selector;
     if (!selector) {
       throw new Error(
-        `[YaF] ${comp.name} is declared in ${moduleClass.name} but missing @Component()`
+        `[YAFFA] ${comp.name} is declared in ${moduleClass.name} but missing @Component()`
       );
     }
   });

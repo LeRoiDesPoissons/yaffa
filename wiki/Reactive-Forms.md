@@ -1,12 +1,12 @@
-# Reactive Forms (`yaf/forms`)
+# Reactive Forms (`@leroidespoissons/yaffa/forms`)
 
-`yaf/forms` provides strongly typed `Form`, `FormField`, and `Validators` that bind directly to inputs, checkboxes, and selects via `[formControl]`.
+`@leroidespoissons/yaffa/forms` provides strongly typed `Form`, `FormField`, and `Validators` that bind directly to inputs, checkboxes, and selects via `[formControl]`.
 
 ## Creating a Form
 
 ```typescript
-import { Component } from 'yaf/core';
-import { Form, FormField, Validators } from 'yaf/forms';
+import { Component } from '@leroidespoissons/yaffa/core';
+import { Form, FormField, Validators } from '@leroidespoissons/yaffa/forms';
 
 @Component({
   selector: 'signup-form',
@@ -56,7 +56,7 @@ export class SignupFormComponent {
 Custom validators are plain functions returning `ValidationErrors | null`:
 
 ```typescript
-import { ValidatorFn } from 'yaf/forms';
+import { ValidatorFn } from '@leroidespoissons/yaffa/forms';
 
 const noSpaces: ValidatorFn = (value) =>
   typeof value === 'string' && value.includes(' ') ? { noSpaces: true } : null;

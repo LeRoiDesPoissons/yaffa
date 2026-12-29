@@ -1,5 +1,5 @@
 {
-  "name": "yaf-demo",
+  "name": "yaffa-demo",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@leroidespoissons/yaf": "file:../yaf"
+    "@leroidespoissons/yaffa": "file:../yaf"
   },
   "devDependencies": {
     "happy-dom": "^21.0.4",

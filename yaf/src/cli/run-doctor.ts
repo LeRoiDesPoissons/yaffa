@@ -10,13 +10,13 @@ const colors = {
 };
 
 /**
- * Inspects the current YAF project configuration (`tsconfig.json`, `vite.config.ts`, `src/`)
+ * Inspects the current YAFFA project configuration (`tsconfig.json`, `vite.config.ts`, `src/`)
  * and prints environment info and actionable diagnostics.
  *
  * @returns `true` if no critical configuration errors were found.
  */
 export function runDoctor(rootDir = process.cwd()): boolean {
-  console.log(`\n${colors.bold(colors.cyan('YAF Doctor'))}\n`);
+  console.log(`\n${colors.bold(colors.cyan('YAFFA Doctor'))}\n`);
   console.log(`  Node.js: ${process.version}`);
   console.log(`  Project: ${rootDir}\n`);
 
@@ -63,23 +63,23 @@ export function runDoctor(rootDir = process.cwd()): boolean {
   const viteConfigPath = path.resolve(rootDir, 'vite.config.ts');
   if (fs.existsSync(viteConfigPath)) {
     const content = fs.readFileSync(viteConfigPath, 'utf-8');
-    if (content.includes('YafPlugin')) {
-      console.log(`  ${colors.green('OK')}   vite.config.ts: YafPlugin() configured`);
+    if (content.includes('YaffaPlugin')) {
+      console.log(`  ${colors.green('OK')}   vite.config.ts: YaffaPlugin() configured`);
     } else {
-      console.log(`  ${colors.red('FAIL')} vite.config.ts: missing YafPlugin()`);
+      console.log(`  ${colors.red('FAIL')} vite.config.ts: missing YaffaPlugin()`);
       ok = false;
     }
 
     if (
-      content.includes("exclude: ['@leroidespoissons/yaf']") ||
-      content.includes('exclude: ["@leroidespoissons/yaf"]') ||
-      content.includes("exclude: ['yaf']") ||
-      content.includes('exclude: ["yaf"]')
+      content.includes("exclude: ['@leroidespoissons/yaffa']") ||
+      content.includes('exclude: ["@leroidespoissons/yaffa"]') ||
+      content.includes("exclude: ['YAFFA']") ||
+      content.includes('exclude: ["YAFFA"]')
     ) {
-      console.log(`  ${colors.green('OK')}   vite.config.ts: optimizeDeps.exclude includes '@leroidespoissons/yaf'`);
+      console.log(`  ${colors.green('OK')}   vite.config.ts: optimizeDeps.exclude includes '@leroidespoissons/yaffa'`);
     } else {
       console.log(
-        `  ${colors.yellow('WARN')} vite.config.ts: add optimizeDeps: { exclude: ['@leroidespoissons/yaf'] } to avoid duplicate singletons`
+        `  ${colors.yellow('WARN')} vite.config.ts: add optimizeDeps: { exclude: ['@leroidespoissons/yaffa'] } to avoid duplicate singletons`
       );
     }
   } else {

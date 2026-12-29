@@ -4,7 +4,7 @@ import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from 
 import { scheduleUpdate } from "./scheduler";
 import { KeyedPoolEntry, OnMount, OnUnmount, OnChanges, SimpleChange } from "./types";
 
-const IS_REACTIVE_PROXY = Symbol('yaf.isReactiveProxy');
+const IS_REACTIVE_PROXY = Symbol('yaffa.isReactiveProxy');
 
 interface ComponentInternal extends BaseComponent {
   __watchers?: Map<string, string[]>;

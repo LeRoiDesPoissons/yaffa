@@ -5,8 +5,8 @@ export { scanProjectRegistry } from './scan-project-registry';
 export { validateTemplateTags } from './tag-validator';
 export { compileTemplate } from './template-compiler';
 export { typeCheckTemplate } from './typecheck';
-export { YafPlugin } from './vite-plugin';
-export { yafTestConfig } from './yaf-test-config';
+export { YaffaPlugin } from './vite-plugin';
+export { yaffaTestConfig } from './yaffa-test-config';
 export type {
   ComponentMeta,
   TransformResult,
@@ -14,6 +14,6 @@ export type {
   ParsedElement,
   ParsedNode,
   ProjectRegistry,
-  YafVitePlugin,
-  YafPluginOptions
+  YaffaVitePlugin,
+  YaffaPluginOptions
 } from './types';

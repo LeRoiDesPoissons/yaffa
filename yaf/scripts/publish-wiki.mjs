@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const wikiSrcDir = path.resolve(__dirname, '..', '..', 'wiki');
-const wikiRepoUrl = 'git@github.com:LeRoiDesPoissons/YaF.wiki.git';
+const wikiRepoUrl = 'git@github.com:LeRoiDesPoissons/yaffa.wiki.git';
 
 if (!fs.existsSync(wikiSrcDir)) {
   console.error(`[publish:wiki] Wiki directory not found at ${wikiSrcDir}`);

@@ -26,7 +26,7 @@ export function __reconcileList<T>(
   });
 
   if (hasDuplicates) {
-    console.warn(`[yaf/for] Duplicate key detected in *for loop (${poolId}). Ensure trackBy returns unique keys.`);
+    console.warn(`[yaffa/for] Duplicate key detected in *for loop (${poolId}). Ensure trackBy returns unique keys.`);
   }
 
   const nextKeys = new Set(keys);

@@ -21,12 +21,12 @@ function writeFile(filePath: string, content: string, dryRun: boolean) {
 
 export function runNew(appName?: string, dryRun = false) {
   if (!appName) {
-    console.error(`\nUsage: ${colors.cyan('yaf new <app-name> [--dry-run]')}\n`);
+    console.error(`\nUsage: ${colors.cyan('yaffa new <app-name> [--dry-run]')}\n`);
     process.exit(1);
   }
 
   const root = path.resolve(process.cwd(), appName);
-  console.log(`\n${colors.bold(colors.cyan('YAF CLI'))} — Creating ${appName}\n`);
+  console.log(`\n${colors.bold(colors.cyan('YAFFA CLI'))} — Creating ${appName}\n`);
 
   writeFile(
     path.join(root, 'package.json'),
@@ -38,10 +38,10 @@ export function runNew(appName?: string, dryRun = false) {
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "check": "yaf check"
+    "check": "yaffa check"
   },
   "dependencies": {
-    "@leroidespoissons/yaf": "^0.1.0"
+    "@leroidespoissons/yaffa": "^0.1.0"
   },
   "devDependencies": {
     "happy-dom": "^21.0.4",
@@ -74,14 +74,14 @@ export function runNew(appName?: string, dryRun = false) {
   writeFile(
     path.join(root, 'vite.config.ts'),
     `import { defineConfig } from 'vitest/config';
-import { YafPlugin, yafTestConfig } from '@leroidespoissons/yaf/vite';
+import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({
-  plugins: [YafPlugin()],
+  plugins: [YaffaPlugin()],
   optimizeDeps: {
-    exclude: ['@leroidespoissons/yaf']
+    exclude: ['@leroidespoissons/yaffa']
   },
-  test: yafTestConfig()
+  test: yaffaTestConfig()
 });\n`,
     dryRun
   );
@@ -104,7 +104,7 @@ export default defineConfig({
 
   writeFile(
     path.join(root, 'src/main.ts'),
-    `import { bootstrapModule } from '@leroidespoissons/yaf/core';
+    `import { bootstrapModule } from '@leroidespoissons/yaffa/core';
 import { AppModule } from './app.module';
 
 bootstrapModule(AppModule, 'body');\n`,
@@ -113,7 +113,7 @@ bootstrapModule(AppModule, 'body');\n`,
 
   writeFile(
     path.join(root, 'src/app.module.ts'),
-    `import { Module } from '@leroidespoissons/yaf/core';
+    `import { Module } from '@leroidespoissons/yaffa/core';
 import { AppComponent } from './app.component';
 
 @Module({
@@ -126,7 +126,7 @@ export class AppModule {}\n`,
 
   writeFile(
     path.join(root, 'src/app.component.ts'),
-    `import { Component } from '@leroidespoissons/yaf/core';
+    `import { Component } from '@leroidespoissons/yaffa/core';
 
 @Component({
   selector: 'app-root',

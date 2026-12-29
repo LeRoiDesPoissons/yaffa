@@ -75,7 +75,7 @@ export function transformComponentClass(sourceCode: string, filename = 'componen
 
         classPath.node.decorators = decorators.filter((d: t.Decorator) => d !== compDec);
         if (!classPath.node.superClass) {
-          classPath.node.superClass = t.identifier('__YafBaseComponent');
+          classPath.node.superClass = t.identifier('__YaffaBaseComponent');
         }
         injectConstructorDeps(classPath, true);
       }

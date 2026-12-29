@@ -1,6 +1,6 @@
 # Reactivity & Lifecycle
 
-YAF combines **Proxy-based component reactivity** with **fine-grained reactive primitives** (`ref`, `derived`, `effect`, `resource`) and microtask batching.
+YAFFA combines **Proxy-based component reactivity** with **fine-grained reactive primitives** (`ref`, `derived`, `effect`, `resource`) and microtask batching.
 
 ## Component Proxy Reactivity
 
@@ -21,12 +21,12 @@ export class CounterComponent {
 
 ## Fine-Grained Reactive Primitives
 
-Import from `yaf/core`:
+Import from `@leroidespoissons/yaffa/core`:
 
 ### `ref(initialValue)`
 
 ```typescript
-import { ref } from 'yaf/core';
+import { ref } from '@leroidespoissons/yaffa/core';
 
 const count = ref(0);
 count();                 // 0 (tracked read)
@@ -40,7 +40,7 @@ count.update(n => n + 1); // 6
 Lazily evaluated, memoized computed value. Automatically cleans up stale conditional dependencies:
 
 ```typescript
-import { ref, derived } from 'yaf/core';
+import { ref, derived } from '@leroidespoissons/yaffa/core';
 
 const price = ref(20);
 const qty = ref(3);
@@ -52,7 +52,7 @@ const total = derived(() => price() * qty());
 Runs immediately and re-runs whenever tracked dependencies change. Returns a `stop()` function that disposes the effect and unsubscribes from all dependencies:
 
 ```typescript
-import { effect } from 'yaf/core';
+import { effect } from '@leroidespoissons/yaffa/core';
 
 const stop = effect(() => {
   console.log('Total is now:', total());
@@ -67,7 +67,7 @@ stop(); // Unsubscribes and runs final cleanup
 Manages async data with reactive `data()`, `loading()`, `error()`, `reload()`, and `abort()`:
 
 ```typescript
-import { resource } from 'yaf/core';
+import { resource } from '@leroidespoissons/yaffa/core';
 
 const users = resource(signal => http.get<User[]>('/users', { signal }));
 // users.loading(), users.data(), users.error()
@@ -76,10 +76,10 @@ const users = resource(signal => http.get<User[]>('/users', { signal }));
 
 ## Component Lifecycle Hooks
 
-Implement `OnChanges`, `OnMount`, and `OnUnmount` from `yaf/core`:
+Implement `OnChanges`, `OnMount`, and `OnUnmount` from `@leroidespoissons/yaffa/core`:
 
 ```typescript
-import { Component, Prop, Observe, OnChanges, OnMount, OnUnmount, SimpleChange } from 'yaf/core';
+import { Component, Prop, Observe, OnChanges, OnMount, OnUnmount, SimpleChange } from '@leroidespoissons/yaffa/core';
 
 @Component({
   selector: 'user-profile',

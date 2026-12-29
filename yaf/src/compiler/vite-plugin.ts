@@ -6,15 +6,15 @@ import { compileTemplate } from './template-compiler';
 import { typeCheckTemplate } from './typecheck';
 import { validateTemplateTags } from './tag-validator';
 import { scanProjectRegistry } from './scan-project-registry';
-import { ProjectRegistry, YafPluginOptions, YafVitePlugin } from './types';
+import { ProjectRegistry, YaffaPluginOptions, YaffaVitePlugin } from './types';
 
 /**
- * Vite plugin that compiles YAF `@Component()` templates and styles into direct Shadow DOM instructions,
+ * Vite plugin that compiles YAFFA `@Component()` templates and styles into direct Shadow DOM instructions,
  * injects `@Injectable()` constructor metadata, validates custom element tags, and enables HMR.
  *
  * @param options Plugin options (e.g. `{ typecheck: false }` to disable `ts-morph` template typechecking).
  */
-export function YafPlugin(options: YafPluginOptions = {}): YafVitePlugin {
+export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
   const enableTypecheck = options.typecheck ?? true;
   let cachedRegistry: ProjectRegistry | null = null;
   let projectRoot = process.cwd();
@@ -29,7 +29,7 @@ export function YafPlugin(options: YafPluginOptions = {}): YafVitePlugin {
   }
 
   const plugin: Plugin = {
-    name: 'vite-plugin-yaf',
+    name: 'vite-plugin-yaffa',
     enforce: 'pre',
 
     configResolved(config) {
@@ -77,7 +77,7 @@ export function YafPlugin(options: YafPluginOptions = {}): YafVitePlugin {
 
       if (!transformed.isComponent) {
         return {
-          code: `import { Injector as __Injector } from '@leroidespoissons/yaf/core';\n${transformed.code}`,
+          code: `import { Injector as __Injector } from '@leroidespoissons/yaffa/core';\n${transformed.code}`,
           map: (transformed.map as { mappings: string; version: number; names: string[]; sources: string[] } | null) ?? null
         };
       }
@@ -118,7 +118,7 @@ export function YafPlugin(options: YafPluginOptions = {}): YafVitePlugin {
         : `const __styles = '';`;
 
       const finalCode = `
-        import { BaseComponent as __YafBaseComponent, __hmrUpdate, __reconcileList, Injector as __Injector, pipeRegistry as __pipeRegistry } from '@leroidespoissons/yaf/core';
+        import { BaseComponent as __YaffaBaseComponent, __hmrUpdate, __reconcileList, Injector as __Injector, pipeRegistry as __pipeRegistry } from '@leroidespoissons/yaffa/core';
         const __pipe = (name: string, val: unknown, ...args: unknown[]) => __pipeRegistry.transform(name, val, ...args);
         ${styleImport}
         ${transformed.code}

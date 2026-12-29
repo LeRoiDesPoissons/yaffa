@@ -49,7 +49,7 @@ export class DIContainer {
       const label = (t: ProviderToken) =>
         t instanceof InjectionToken ? t.toString() : t.name;
       const chain = [...Array.from(this.resolving), token].map(label).join(' -> ');
-      throw new Error(`[yaf/di] Circular dependency detected: ${chain}`);
+      throw new Error(`[yaffa/di] Circular dependency detected: ${chain}`);
     }
 
     this.resolving.add(token);
@@ -68,7 +68,7 @@ export class DIContainer {
       } else if (typeof token === 'function') {
         instance = this.instantiate(token);
       } else {
-        throw new Error(`[yaf/di] No provider registered for ${token.toString()}`);
+        throw new Error(`[yaffa/di] No provider registered for ${token.toString()}`);
       }
 
       this.instances.set(token, instance);

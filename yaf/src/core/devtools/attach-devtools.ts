@@ -5,7 +5,7 @@ import { pipeRegistry } from "../pipes";
 export function attachDevtools(): void {
   if (typeof window === 'undefined') return;
   const globalWindow = window as unknown as Record<string, unknown>;
-  globalWindow.__YAF__ = {
+  globalWindow.__YAFFA__ = {
     components: () => {
       const result: Record<string, unknown[]> = {};
       for (const [tag, instances] of hmrRegistry.entries()) {

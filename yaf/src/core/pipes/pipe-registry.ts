@@ -65,7 +65,7 @@ export const pipeRegistry = {
   transform(name: string, value: unknown, ...args: unknown[]): unknown {
     const pipe = builtinPipes.get(name);
     if (!pipe) {
-      throw new Error(`[yaf/pipe] Unknown pipe: "${name}"`);
+      throw new Error(`[yaffa/pipe] Unknown pipe: "${name}"`);
     }
     return pipe.transform(value, ...args);
   }

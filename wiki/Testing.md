@@ -1,17 +1,17 @@
-# Testing (`yaf/testing`)
+# Testing (`@leroidespoissons/yaffa/testing`)
 
-YAF integrates with **Vitest** and **happy-dom** via `yafTestConfig()` (from `yaf/vite`) and `TestHarness` / `ComponentFixture` (from `yaf/testing`).
+YAFFA integrates with **Vitest** and **happy-dom** via `yaffaTestConfig()` (from `@leroidespoissons/yaffa/vite`) and `TestHarness` / `ComponentFixture` (from `@leroidespoissons/yaffa/testing`).
 
 ## Configuring Vitest
 
 ```typescript
 // vite.config.ts
 import { defineConfig } from 'vitest/config';
-import { YafPlugin, yafTestConfig } from 'yaf/vite';
+import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({
-  plugins: [YafPlugin()],
-  test: yafTestConfig()
+  plugins: [YaffaPlugin()],
+  test: yaffaTestConfig()
 });
 ```
 
@@ -21,14 +21,14 @@ export default defineConfig({
 
 ```typescript
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { TestHarness } from 'yaf/testing';
+import { TestHarness } from '@leroidespoissons/yaffa/testing';
 import { TaskListComponent } from './task-list.component';
 import { TaskApiService } from '../../../core/api.service';
 import { TasksStore } from '../../task.store';
 
 describe('TaskListComponent', () => {
   const mockApi = {
-    getTasks: vi.fn().mockResolvedValue([{ id: 1, title: 'Ship YAF', completed: false }])
+    getTasks: vi.fn().mockResolvedValue([{ id: 1, title: 'Ship YAFFA', completed: false }])
   };
 
   beforeEach(() => {
@@ -53,7 +53,7 @@ describe('TaskListComponent', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.taskForm.valid).toBe(true);
-    expect(fixture.shadowRoot.textContent).toContain('Ship YAF');
+    expect(fixture.shadowRoot.textContent).toContain('Ship YAFFA');
   });
 });
 ```

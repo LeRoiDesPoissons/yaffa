@@ -1,5 +1,5 @@
-import { Injectable } from '@leroidespoissons/yaf/core';
-import { HttpClient } from '@leroidespoissons/yaf/http';
+import { Injectable } from '@leroidespoissons/yaffa/core';
+import { HttpClient } from '@leroidespoissons/yaffa/http';
 
 export interface Task {
   id: number;
@@ -17,7 +17,7 @@ export class TaskApiService {
     // Request interceptor adding a custom trace header
     this.http.addRequestInterceptor(config => ({
       ...config,
-      headers: { ...config.headers, 'X-App-Client': 'YAF-Demo' }
+      headers: { ...config.headers, 'X-App-Client': 'yaffa-demo' }
     }));
   }
 

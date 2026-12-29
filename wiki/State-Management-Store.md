@@ -1,12 +1,12 @@
-# State Management (`yaf/store`)
+# State Management (`@leroidespoissons/yaffa/store`)
 
-YAF ships a lightweight Redux-style `Store` with middleware, async `createEffectAction()` helpers, and `store.connect(this)` for automatic component updates.
+YAFFA ships a lightweight Redux-style `Store` with middleware, async `createEffectAction()` helpers, and `store.connect(this)` for automatic component updates.
 
 ## Defining a Store
 
 ```typescript
-import { Injectable } from 'yaf/core';
-import { Store, Action, effectActionMiddleware, createEffectAction } from 'yaf/store';
+import { Injectable } from '@leroidespoissons/yaffa/core';
+import { Store, Action, effectActionMiddleware, createEffectAction } from '@leroidespoissons/yaffa/store';
 import { TaskApiService, Task } from '../core/api.service';
 
 export interface TasksState {
@@ -51,7 +51,7 @@ export class TasksStore extends Store<TasksState, Action> {
 
 ## Connecting a Component
 
-Call `this.store.connect(this)` inside `onMount()`. YAF automatically schedules batched updates on state changes and unsubscribes when the component unmounts:
+Call `this.store.connect(this)` inside `onMount()`. YAFFA automatically schedules batched updates on state changes and unsubscribes when the component unmounts:
 
 ```typescript
 @Component({
@@ -84,7 +84,7 @@ const unsubscribe = store.select(
 ## Standalone Store Factory
 
 ```typescript
-import { createStore, effectActionMiddleware } from 'yaf/store';
+import { createStore, effectActionMiddleware } from '@leroidespoissons/yaffa/store';
 
 const counterStore = createStore(counterReducer, { count: 0 }, [effectActionMiddleware]);
 ```

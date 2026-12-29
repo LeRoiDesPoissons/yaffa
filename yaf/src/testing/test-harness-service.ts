@@ -38,7 +38,7 @@ export class TestHarnessService {
     const selector = (componentClass as ComponentConstructor<T>).__selector;
     if (!selector) {
       throw new Error(
-        `[yaf/testing] ${componentClass.name} has no __selector. Ensure YafPlugin() is enabled in vite.config.ts.`
+        `[yaffa/testing] ${componentClass.name} has no __selector. Ensure YaffaPlugin() is enabled in vite.config.ts.`
       );
     }
     const fixture = new ComponentFixture<T>(selector);

@@ -9,7 +9,7 @@ import { runNew } from './run-new';
 import { runRoutes } from './run-routes';
 import { runToolCommand } from './run-script';
 
-const YAF_VERSION = '0.1.0';
+const YAFFA_VERSION = '0.1.0';
 
 const colors = {
   cyan: (s: string) => `\x1b[36m${s}\x1b[0m`,
@@ -20,7 +20,7 @@ export function runCli(argv = process.argv) {
   const args = argv.slice(2);
 
   if (args.includes('--version') || args.includes('-v')) {
-    console.log(`yaf v${YAF_VERSION}`);
+    console.log(`yaffa v${YAFFA_VERSION}`);
     return;
   }
 
@@ -69,25 +69,25 @@ export function runCli(argv = process.argv) {
 
 function printHelp() {
   console.log(`
-${colors.bold(colors.cyan(`YAF CLI v${YAF_VERSION}`))}
+${colors.bold(colors.cyan(`YAFFA CLI v${YAFFA_VERSION}`))}
 
 Commands:
-  ${colors.cyan('yaf new <app-name>')}            Create a new YAF application
-  ${colors.cyan('yaf dev')}                       Start the Vite dev server
-  ${colors.cyan('yaf build')}                     Build the app for production
-  ${colors.cyan('yaf test')}                      Run Vitest test suite
-  ${colors.cyan('yaf check [--watch]')}           Validate and typecheck all component templates
-  ${colors.cyan('yaf doctor')}                    Check project tsconfig, Vite config, and environment
-  ${colors.cyan('yaf routes')}                    Print resolved routes from *.module.ts files
-  ${colors.cyan('yaf g component <path/name>')}   Generate & auto-register a component (+ spec)
-  ${colors.cyan('yaf g service <path/name>')}     Generate & auto-register a service
-  ${colors.cyan('yaf g module <path/name>')}      Generate a feature module
-  ${colors.cyan('yaf g store <path/name>')}       Generate & auto-register a Redux store
-  ${colors.cyan('yaf g pipe <path/name>')}        Generate a custom @Pipe()
-  ${colors.cyan('yaf g guard <path/name>')}       Generate a route guard
-  ${colors.cyan('yaf g resolver <path/name>')}    Generate a route data resolver
-  ${colors.cyan('yaf g interceptor <path/name>')} Generate an HTTP request interceptor
-  ${colors.cyan('yaf g token <path/name>')}       Generate a DI InjectionToken
+  ${colors.cyan('yaffa new <app-name>')}            Create a new YAFFA application
+  ${colors.cyan('yaffa dev')}                       Start the Vite dev server
+  ${colors.cyan('yaffa build')}                     Build the app for production
+  ${colors.cyan('yaffa test')}                      Run Vitest test suite
+  ${colors.cyan('yaffa check [--watch]')}           Validate and typecheck all component templates
+  ${colors.cyan('YAFFA Doctor')}                    Check project tsconfig, Vite config, and environment
+  ${colors.cyan('YAFFA Routes')}                    Print resolved routes from *.module.ts files
+  ${colors.cyan('yaffa g component <path/name>')}   Generate & auto-register a component (+ spec)
+  ${colors.cyan('yaffa g service <path/name>')}     Generate & auto-register a service
+  ${colors.cyan('yaffa g module <path/name>')}      Generate a feature module
+  ${colors.cyan('yaffa g store <path/name>')}       Generate & auto-register a Redux store
+  ${colors.cyan('yaffa g pipe <path/name>')}        Generate a custom @Pipe()
+  ${colors.cyan('yaffa g guard <path/name>')}       Generate a route guard
+  ${colors.cyan('yaffa g resolver <path/name>')}    Generate a route data resolver
+  ${colors.cyan('yaffa g interceptor <path/name>')} Generate an HTTP request interceptor
+  ${colors.cyan('yaffa g token <path/name>')}       Generate a DI InjectionToken
 
 Flags:
   ${colors.cyan('--dry-run')}                     Preview files without writing to disk

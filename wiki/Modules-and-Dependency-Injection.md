@@ -1,11 +1,11 @@
 # Modules & Dependency Injection
 
-YAF organizes applications into `@Module()` classes and resolves services through a hierarchical `DIContainer` (`Injector`).
+YAFFA organizes applications into `@Module()` classes and resolves services through a hierarchical `DIContainer` (`Injector`).
 
 ## Declaring a Root Module
 
 ```typescript
-import { Module } from 'yaf/core';
+import { Module } from '@leroidespoissons/yaffa/core';
 import { AppComponent } from './app.component';
 import { TaskApiService } from './core/api.service';
 import { TasksModule } from './tasks/tasks.module';
@@ -27,7 +27,7 @@ export class AppModule {}
 Bootstrap in `src/main.ts`:
 
 ```typescript
-import { bootstrapModule } from 'yaf/core';
+import { bootstrapModule } from '@leroidespoissons/yaffa/core';
 import { AppModule } from './app.module';
 
 bootstrapModule(AppModule, 'body');
@@ -38,7 +38,7 @@ bootstrapModule(AppModule, 'body');
 Use `createFeatureModule()` to mount a module's routes under a URL prefix:
 
 ```typescript
-import { Module, createFeatureModule } from 'yaf/core';
+import { Module, createFeatureModule } from '@leroidespoissons/yaffa/core';
 import { TaskDetailComponent } from './components';
 import { TasksStore } from './task.store';
 
@@ -59,11 +59,11 @@ export class TasksModule {
 
 ## Services & `@Injectable()`
 
-Decorate services with `@Injectable()` so the YAF compiler emits constructor dependency metadata:
+Decorate services with `@Injectable()` so the YAFFA compiler emits constructor dependency metadata:
 
 ```typescript
-import { Injectable } from 'yaf/core';
-import { HttpClient } from 'yaf/http';
+import { Injectable } from '@leroidespoissons/yaffa/core';
+import { HttpClient } from '@leroidespoissons/yaffa/http';
 
 @Injectable()
 export class TaskApiService {
@@ -85,10 +85,10 @@ export class TaskDetailComponent {
 
 ## Injection Tokens & Provider Types
 
-YAF supports class, value, class-override, and factory providers:
+YAFFA supports class, value, class-override, and factory providers:
 
 ```typescript
-import { InjectionToken, Module } from 'yaf/core';
+import { InjectionToken, Module } from '@leroidespoissons/yaffa/core';
 
 export const API_URL = new InjectionToken<string>('API_URL');
 export const LOGGER = new InjectionToken<{ log(msg: string): void }>('LOGGER');
@@ -115,7 +115,7 @@ export class AppModule {}
 ## Child Containers & Circular Dependency Detection
 
 ```typescript
-import { DIContainer, Injector } from 'yaf/core';
+import { DIContainer, Injector } from '@leroidespoissons/yaffa/core';
 
 const child = Injector.createChild([
   { provide: API_URL, useValue: 'https://staging.example.com' }
@@ -124,4 +124,4 @@ const child = Injector.createChild([
 const url = child.resolve(API_URL);
 ```
 
-Circular constructor dependencies throw a descriptive `[yaf/di] Circular dependency detected: A -> B -> A` error.
+Circular constructor dependencies throw a descriptive `[YAFFA/di] Circular dependency detected: A -> B -> A` error.

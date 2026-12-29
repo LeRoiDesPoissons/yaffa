@@ -1,11 +1,11 @@
 # Routing
 
-`yaf/router` provides a history-based client router with `<router-outlet>`, `<router-link>`, `CurrentNavigation`, dynamic `:params`, query parameters, guards, resolvers, and lazy loading.
+`@leroidespoissons/yaffa/router` provides a history-based client router with `<router-outlet>`, `<router-link>`, `CurrentNavigation`, dynamic `:params`, query parameters, guards, resolvers, and lazy loading.
 
 ## Defining Routes
 
 ```typescript
-import { Route } from 'yaf/router';
+import { Route } from '@leroidespoissons/yaffa/router';
 
 export const routes: Route[] = [
   { path: '/', component: TaskListComponent, title: 'Tasks' },
@@ -53,7 +53,7 @@ export const routes: Route[] = [
 ## Programmatic Navigation & Query Params
 
 ```typescript
-import { Router } from 'yaf/router';
+import { Router } from '@leroidespoissons/yaffa/router';
 
 // Standard navigation
 await Router.navigate('/tasks/42');
@@ -77,8 +77,8 @@ await Router.navigate('/tasks', {
 Inject `CurrentNavigation` in any component to read `query`, `params`, `data`, and `snapshot` reactively **without `@Prop()`**:
 
 ```typescript
-import { Component } from 'yaf/core';
-import { CurrentNavigation } from 'yaf/router';
+import { Component } from '@leroidespoissons/yaffa/core';
+import { CurrentNavigation } from '@leroidespoissons/yaffa/router';
 
 @Component({
   selector: 'task-list-page',

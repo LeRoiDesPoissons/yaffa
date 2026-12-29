@@ -15,7 +15,7 @@ import {
 export function runCheck(rootDir = process.cwd()): boolean {
   const srcRoot = path.resolve(rootDir, 'src');
   if (!fs.existsSync(srcRoot)) {
-    console.error(`[yaf check] No src/ directory found at ${srcRoot}`);
+    console.error(`[yaffa check] No src/ directory found at ${srcRoot}`);
     return false;
   }
 
@@ -52,7 +52,7 @@ export function runCheck(rootDir = process.cwd()): boolean {
     return false;
   }
 
-  console.log('[yaf check] All component templates passed validation and typechecking.');
+  console.log('[yaffa check] All component templates passed validation and typechecking.');
   return true;
 }
 
@@ -62,14 +62,14 @@ export function runCheck(rootDir = process.cwd()): boolean {
 export function runCheckWatch(rootDir = process.cwd()): void {
   const srcRoot = path.resolve(rootDir, 'src');
   runCheck(rootDir);
-  console.log(`[yaf check] Watching ${srcRoot} for changes...`);
+  console.log(`[yaffa check] Watching ${srcRoot} for changes...`);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   fs.watch(srcRoot, { recursive: true }, (_event, filename) => {
     if (!filename || (!filename.endsWith('.ts') && !filename.endsWith('.html'))) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      console.log(`\n[yaf check] Change detected in ${filename}, re-checking...`);
+      console.log(`\n[yaffa check] Change detected in ${filename}, re-checking...`);
       runCheck(rootDir);
     }, 150);
   });

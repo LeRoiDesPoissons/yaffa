@@ -1,4 +1,4 @@
-import { Component } from '@leroidespoissons/yaf/core';
+import { Component } from '@leroidespoissons/yaffa/core';
 
 @Component({
   selector: 'app-root',
