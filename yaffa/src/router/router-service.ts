@@ -413,4 +413,39 @@ export class RouterService {
     outlet.appendChild(el);
     outlet.currentTag = tag;
   }
+
+  private prefetchedPaths = new Set<string>();
+
+  /**
+   * Prefetches any lazy `loadComponent` or `loadModule` chunks matching `path`
+   * (used by `<router-link prefetch="hover">`).
+   */
+  public async prefetch(path: string): Promise<void> {
+    const cleanPath = (path || '/').split('?')[0].split('#')[0];
+    if (this.prefetchedPaths.has(cleanPath)) return;
+    this.prefetchedPaths.add(cleanPath);
+    const matched = this.matchRouteTree(cleanPath, this.routes);
+    if (!matched) return;
+    for (const level of matched) {
+      if (level.route.loadComponent && !level.route.component) {
+        try {
+          const loaded = await level.route.loadComponent();
+          if (typeof loaded === 'function' || typeof loaded === 'string') {
+            level.route.component = loaded as Constructor | string;
+          } else if (loaded && typeof loaded === 'object' && 'default' in loaded) {
+            level.route.component = (loaded as { default: Constructor | string }).default;
+          }
+        } catch {
+          this.prefetchedPaths.delete(cleanPath);
+        }
+      }
+      if (level.route.loadModule) {
+        try {
+          await level.route.loadModule();
+        } catch {
+          this.prefetchedPaths.delete(cleanPath);
+        }
+      }
+    }
+  }
 }

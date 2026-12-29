@@ -26,7 +26,7 @@ const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : clas
  */
 export class RouterLink extends SafeHTMLElement {
   static get observedAttributes() {
-    return ['to', 'query', 'replace', 'merge-query'];
+    return ['to', 'query', 'replace', 'merge-query', 'prefetch'];
   }
 
   private anchor: HTMLAnchorElement;
@@ -130,14 +130,25 @@ export class RouterLink extends SafeHTMLElement {
     return undefined;
   }
 
+  private handlePrefetch = () => {
+    if (this.getAttribute('prefetch') === 'hover') {
+      const to = this.getAttribute('to');
+      if (to) void Router.prefetch(to);
+    }
+  };
+
   public connectedCallback() {
     this.updateHref();
     this.anchor.addEventListener('click', this.handleClick);
+    this.anchor.addEventListener('mouseenter', this.handlePrefetch);
+    this.anchor.addEventListener('focus', this.handlePrefetch);
     Router.registerLink(this);
   }
 
   public disconnectedCallback() {
     this.anchor.removeEventListener('click', this.handleClick);
+    this.anchor.removeEventListener('mouseenter', this.handlePrefetch);
+    this.anchor.removeEventListener('focus', this.handlePrefetch);
     Router.unregisterLink(this);
   }
 

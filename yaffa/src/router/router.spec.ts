@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { effect } from '../core/reactivity';
-import { CurrentNavigation, Router, RouterLink } from './index';
+import { CurrentNavigation, Router, RouterLink, parseQueryParams } from './index';
 
 describe('Router query params, RouterLink & CurrentNavigation', () => {
   beforeEach(() => {
@@ -63,5 +63,24 @@ describe('Router query params, RouterLink & CurrentNavigation', () => {
 
     await Router.navigate('https://evil.example.com/tasks/99');
     expect(Router.current.params.id).toBe('%E0%A4%A');
+  });
+
+  it('parses typed query schemas and prefetches lazy route components', async () => {
+    const parsed = parseQueryParams(
+      { page: '3', active: 'true', filter: 'done' },
+      {
+        page: { type: 'number', default: 1 },
+        active: { type: 'boolean', default: false },
+        filter: { type: 'string', default: 'all' },
+        missing: { type: 'number', default: 10 }
+      }
+    );
+    expect(parsed).toEqual({ page: 3, active: true, filter: 'done', missing: 10 });
+
+    const loader = vi.fn().mockResolvedValue('lazy-analytics-el');
+    Router.registerRoutes([{ path: '/lazy-analytics', loadComponent: loader }]);
+    await Router.prefetch('/lazy-analytics');
+    await Router.prefetch('/lazy-analytics');
+    expect(loader).toHaveBeenCalledTimes(1);
   });
 });
