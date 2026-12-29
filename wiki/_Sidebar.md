@@ -13,9 +13,11 @@
 - [[Routing]]
 - [[State-Management-Store|State Management (Store)]]
 - [[HTTP-Client|HTTP Client]]
+- [[WebSockets]]
 - [[Reactive-Forms|Reactive Forms]]
 
 **Tooling**
+- [[DevTools]]
 - [[Testing]]
 - [[CLI-and-Vite-Plugin|CLI & Vite Plugin]]
 - [[IDE-Support|IDE Support & LSP]]

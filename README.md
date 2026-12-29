@@ -76,12 +76,19 @@ Sub-package	Purpose
   - `store.connect(this)` for automatic batched component updates
 #### @leroidespoissons/yaffa/http
   - Injectable `HttpClient` with typed `get`/`post`/`put`/`patch`/`delete` methods
+  - OpenAPI 3.x runtime schema validation (`http.useSchema(doc, { mode: 'strict' | 'warn' | 'off' })`) and `yaffa api:sync <openapi.json>` type codegen
   - Request/response interceptors, `Blob`/`URLSearchParams`/`FormData` body support, and `+json` / empty-body handling
   - Exponential-backoff retries and bounded hierarchical `CacheKey` caching with race-safe invalidation
+#### @leroidespoissons/yaffa/ws
+  - `WebSocketClient` with reactive `status` / `lastError` signals, exponential-backoff auto-reconnect, heartbeat/ping-pong, outbound message queue, and optional OpenAPI `x-yaffa-ws` schema validation
 #### @leroidespoissons/yaffa/vite
   - Build-time AST transformer & smart expression compiler
+  - Deterministic client bundle splitting (`yaffa-runtime`, `vendor`, route chunks) & SHA-256 `yaffa-manifest.json` emission
   - `ts-morph` control-flow template type-checker (toggleable via `YaffaPlugin({ typecheck: false })`)
   - Custom element tag validator with `line:column` diagnostics, and state-preserving HMR.
+#### In-Page DevTools (`@leroidespoissons/yaffa/core`)
+  - Configurable `<devtools-overlay>` via `configureDevTools({ enabled, modules, maxHistory })` — strictly disabled in production
+  - Selective modules (`components`, `state`, `requests`, `routes`, `di`, `profiler`) and backward/forward time-travel history
 
 #### @leroidespoissons/yaffa/testing
   - `TestHarness` and `ComponentFixture` for mounting components, mocking providers,

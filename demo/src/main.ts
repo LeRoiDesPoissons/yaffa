@@ -1,4 +1,4 @@
-import { bootstrapModule, createStyleSheet, registerSharedStyles, registerTranslations } from '@leroidespoissons/yaffa/core';
+import { bootstrapModule, configureDevTools, createStyleSheet, registerSharedStyles, registerTranslations } from '@leroidespoissons/yaffa/core';
 import { AppModule } from './app.module';
 
 // Shared Constructable Stylesheet adopted by every Shadow DOM component
@@ -26,6 +26,13 @@ registerTranslations('nl-NL', {
   'nav.showcase': '2.0 Overzicht',
   'showcase.heading': 'Yaffa 2.0 Functie-overzicht',
   'showcase.greeting': 'Hallo {name}!'
+});
+
+// Configurable in-page DevTools overlay (automatically disabled in production builds)
+configureDevTools({
+  enabled: true,
+  modules: 'all',
+  maxHistory: 200
 });
 
 bootstrapModule(AppModule);
