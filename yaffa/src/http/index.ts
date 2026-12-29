@@ -1,4 +1,6 @@
 export { HttpClient } from './http-client';
+export { HttpModule, HTTP_MODULE_CONFIG, ScopedHttpClient } from './http-module';
+export type { HttpModuleConfig, YaffaApiRoutes, ScopedApiPath } from './http-module';
 export { HttpError } from './helpers';
 export {
   ApiSchemaValidationError,

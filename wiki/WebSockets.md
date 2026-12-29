@@ -23,3 +23,40 @@ export class ChatComponent implements OnMount {
   }
 }
 ```
+
+
+## Root Module Configuration (`WebSocketModule.forRoot`) & Channel Scoping
+
+Configure your WebSocket connection and optional OpenAPI `x-yaffa-ws` schema once in your root `@Module`, then scope services to a channel prefix:
+
+```ts
+import { Module, Injectable } from '@leroidespoissons/yaffa/core';
+import { WebSocketClient, WebSocketModule } from '@leroidespoissons/yaffa/ws';
+import apiSchema from './openapi.json';
+
+@Module({
+  imports: [
+    WebSocketModule.forRoot({
+      url: 'wss://api.example.com/ws',
+      schema: apiSchema,
+      schemaMode: 'strict',
+      autoConnect: true,
+    }),
+  ],
+})
+export class AppModule {}
+
+@Injectable()
+export class ChatService {
+  private readonly chatWs;
+
+  constructor(ws: WebSocketClient) {
+    // Only events under 'chat:' are suggested/allowed by TypeScript
+    this.chatWs = ws.scope('chat:');
+  }
+
+  sendMessage(text: string) {
+    this.chatWs.send('message', { text }); // -> emits 'chat:message'
+  }
+}
+```

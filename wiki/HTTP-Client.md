@@ -87,3 +87,40 @@ import schema from './openapi.json';
 http.useSchema(schema, { mode: 'strict' });
 ws.setSchemaValidator(createWsSchemaValidator(schema, 'strict'));
 ```
+
+
+## Root Module Configuration (`HttpModule.forRoot`) & Path Scoping
+
+Configure `baseUrl`, default headers, and your OpenAPI 3.x schema once in your root `@Module`, then scope individual services to their target path:
+
+```ts
+import { Module, Injectable } from '@leroidespoissons/yaffa/core';
+import { HttpClient, HttpModule } from '@leroidespoissons/yaffa/http';
+import apiSchema from './openapi.json';
+
+@Module({
+  imports: [
+    HttpModule.forRoot({
+      baseUrl: '/api',
+      headers: { 'X-Client': 'web' },
+      schema: apiSchema,
+      schemaMode: 'strict', // 'strict' | 'warn' | 'off'
+    }),
+  ],
+})
+export class AppModule {}
+
+@Injectable()
+export class UsersService {
+  private readonly api;
+
+  constructor(http: HttpClient) {
+    // Only routes under '/users' are suggested/allowed by TypeScript when `yaffa api:sync` has been run
+    this.api = http.scope('/users');
+  }
+
+  getById(id: string) {
+    return this.api.get(`/${id}`); // -> GET /api/users/{id}
+  }
+}
+```

@@ -1,4 +1,5 @@
 import { Injectable, ref } from '../core';
+import { ScopedWebSocketClient } from './websocket-module';
 import type {
   RegisteredWsEvent,
   WebSocketConnectOptions,
@@ -98,6 +99,15 @@ export class WebSocketClient {
       set?.delete(handler);
       if (set && set.size === 0) this.listeners.delete(event);
     };
+  }
+
+  /**
+   * Returns a channel/prefix-scoped WebSocket client that automatically prefixes
+   * `send()`, `on()`, and `bindComponent()` events with `channelPrefix` and narrows
+   * TypeScript autocomplete to events under that prefix.
+   */
+  public scope<Prefix extends string>(channelPrefix: Prefix): ScopedWebSocketClient<Prefix> {
+    return new ScopedWebSocketClient(this, channelPrefix);
   }
 
   /** Subscribes to raw inbound message frames; returns an unsubscribe function. */

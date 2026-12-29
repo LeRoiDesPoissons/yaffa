@@ -8,6 +8,7 @@ import {
   validateAgainstJsonSchema
 } from "./schema/openapi-schema";
 import { recordDevToolsRequest } from "../core/devtools/history";
+import { ScopedHttpClient } from "./http-module";
 import { RequestInterceptor, ResponseInterceptor, HttpRequestOptions, HttpRequestConfig, RetryConfig, CacheKey } from "./types";
 
 interface CacheEntry {
@@ -92,6 +93,14 @@ export class HttpClient {
     if (options.headers) {
       this.defaultHeaders = mergeHeadersCaseInsensitive(this.defaultHeaders, options.headers);
     }
+  }
+
+  /**
+   * Returns a path-scoped client sharing this client's `baseUrl`, headers, interceptors, cache, and OpenAPI schema.
+   * All relative URLs are prefixed with `pathPrefix` and TypeScript route autocomplete narrows to routes under `pathPrefix`.
+   */
+  public scope<Prefix extends string>(pathPrefix: Prefix): ScopedHttpClient<Prefix> {
+    return new ScopedHttpClient(this, pathPrefix);
   }
 
   /** Registers an async or sync interceptor invoked before each HTTP attempt; returns an unsubscribe function. */

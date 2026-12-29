@@ -1,0 +1,163 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Injector, Module, registerModule, resetRegisteredModules } from '../core';
+import { HttpClient, HttpModule, HTTP_MODULE_CONFIG } from './index';
+import type { OpenApiDocument } from './schema/openapi-schema';
+import { WebSocketClient, WebSocketModule, WS_MODULE_CONFIG } from '../ws';
+import type { WebSocketLike } from '../ws';
+
+class MockSocket implements WebSocketLike {
+  public readyState = 0;
+  public sent: string[] = [];
+  private listeners = new Map<string, Set<(ev: unknown) => void>>();
+
+  constructor(public url: string) {}
+  send(data: string) {
+    this.sent.push(data);
+  }
+  close() {
+    this.readyState = 3;
+  }
+  addEventListener(type: string, listener: (ev: unknown) => void) {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(listener);
+  }
+  removeEventListener(type: string, listener: (ev: unknown) => void) {
+    this.listeners.get(type)?.delete(listener);
+  }
+  emit(type: string, ev: unknown = {}) {
+    if (type === 'open') this.readyState = 1;
+    this.listeners.get(type)?.forEach(fn => fn(ev));
+  }
+}
+
+describe('HttpModule.forRoot & WebSocketModule.forRoot with path/channel scoping', () => {
+  beforeEach(() => {
+    resetRegisteredModules();
+    Injector.clear();
+  });
+
+  it('configures root HttpClient with baseUrl + OpenAPI schema and supports scoped path clients', async () => {
+    const schema: OpenApiDocument = {
+      openapi: '3.0.3',
+      paths: {
+        '/api/users/{id}': {
+          get: {
+            responses: {
+              '200': {
+                content: {
+                  'application/json': {
+                    schema: {
+                      type: 'object',
+                      required: ['id', 'name'],
+                      properties: { id: { type: 'string' }, name: { type: 'string' } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+
+    @Module({
+      imports: [
+        HttpModule.forRoot({
+          baseUrl: '/api',
+          headers: { 'X-App': 'yaffa-demo' },
+          schema,
+          schemaMode: 'strict',
+        }),
+      ],
+    })
+    class AppModule {}
+
+    registerModule(AppModule);
+
+    expect(Injector.resolve(HTTP_MODULE_CONFIG).baseUrl).toBe('/api');
+    const http = Injector.resolve(HttpClient);
+    const usersApi = http.scope('/users');
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: '42', name: 'Ada' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const user = await usersApi.get<{ id: string; name: string }>('/42');
+    expect(user).toEqual({ id: '42', name: 'Ada' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/users/42',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-App': 'yaffa-demo' }),
+      })
+    );
+
+    vi.unstubAllGlobals();
+  });
+
+  it('configures root WebSocketClient with OpenAPI x-yaffa-ws schema and supports channel scoping', () => {
+    let createdSocket: MockSocket | null = null;
+    const MockCtor = class extends MockSocket {
+      constructor(url: string) {
+        super(url);
+        createdSocket = this;
+      }
+    };
+
+    const schema: OpenApiDocument = {
+      openapi: '3.0.3',
+      paths: {},
+      'x-yaffa-ws': {
+        'chat:message': {
+          send: {
+            type: 'object',
+            required: ['text'],
+            properties: { text: { type: 'string' } },
+          },
+        },
+      },
+    };
+
+    @Module({
+      imports: [
+        WebSocketModule.forRoot({
+          url: 'wss://example.test/ws',
+          schema,
+          schemaMode: 'strict',
+          autoConnect: true,
+          WebSocketImpl: MockCtor as unknown as new (url: string) => WebSocketLike,
+        }),
+      ],
+    })
+    class AppModule {}
+
+    registerModule(AppModule);
+
+    expect(Injector.resolve(WS_MODULE_CONFIG).url).toBe('wss://example.test/ws');
+    const ws = Injector.resolve(WebSocketClient);
+    createdSocket!.emit('open');
+
+    const chatWs = ws.scope('chat:');
+    const received: unknown[] = [];
+    chatWs.on('message', payload => received.push(payload));
+
+    chatWs.send('message', { text: 'hello' });
+    expect(createdSocket!.sent).toContain(JSON.stringify({ type: 'chat:message', payload: { text: 'hello' } }));
+
+    // Strict schema validation rejects invalid payload
+    expect(() => chatWs.send('message', { wrong: 123 } as unknown as { text: string })).toThrow(/schema/i);
+
+    // Inbound prefixed event dispatches to scoped listener
+    createdSocket!.emit('message', {
+      data: JSON.stringify({ type: 'chat:message', payload: { text: 'hi back' } }),
+    });
+    expect(received).toEqual([{ text: 'hi back' }]);
+  });
+});
