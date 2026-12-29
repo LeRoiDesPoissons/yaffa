@@ -167,6 +167,27 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         return;
       }
 
+      if (node.attributes.has('*defer')) {
+        const deferTrigger = node.attributes.get('*defer') || 'idle';
+        const anchorRef = `${prefix}anchor_${idCounter++}`;
+        const readyRef = `${prefix}deferReady_${idCounter++}`;
+        mOut.push(`${decl}${anchorRef} = document.createComment('*defer');`);
+        mOut.push(`${parentExpr}.appendChild(${anchorRef});`);
+        mOut.push(`${decl}${readyRef} = false;`);
+
+        const childUpdate: string[] = [];
+        buildSingleElement(node, elRef, 'null', mOut, childUpdate, localVars, prefix, poolsExpr, inSvg);
+
+        mOut.push(`this.__setupDefer(${anchorRef}, ${JSON.stringify(deferTrigger)}, () => { ${readyRef} = true; this.__triggerUpdate(); });`);
+        uOut.push(`
+          if (${readyRef}) {
+            ${childUpdate.join('\n')}
+            if (!${elRef}.parentNode) ${anchorRef}.after(${elRef});
+          }
+        `);
+        return;
+      }
+
       if (node.attributes.has('*else')) {
         return;
       }
@@ -197,7 +218,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
     const postChildUpdates: string[] = [];
 
     for (const [attr, val] of node.attributes.entries()) {
-      if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*switch' || attr === '*case' || attr === '*default' || attr === '*empty') continue;
+      if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*switch' || attr === '*case' || attr === '*default' || attr === '*empty' || attr === '*defer') continue;
 
       if (attr.startsWith('#')) {
         const refName = attr.slice(1).trim();

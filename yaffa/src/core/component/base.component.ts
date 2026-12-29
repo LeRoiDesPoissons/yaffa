@@ -179,6 +179,55 @@ export abstract class BaseComponent extends SafeHTMLElement {
     return handle;
   }
 
+  public __setupDefer(anchor: Comment, trigger: string, onReady: () => void): void {
+    let done = false;
+    const fire = () => {
+      if (done) return;
+      done = true;
+      onReady();
+    };
+
+    const mode = (trigger || 'idle').trim().toLowerCase();
+    if (mode === 'viewport') {
+      const target = anchor.parentElement || this;
+      if (typeof IntersectionObserver !== 'undefined' && target) {
+        const obs = new IntersectionObserver(entries => {
+          if (entries.some(e => e.isIntersecting)) {
+            obs.disconnect();
+            fire();
+          }
+        });
+        obs.observe(target);
+        this.__registerCleanup(() => obs.disconnect());
+        return;
+      }
+      queueMicrotask(fire);
+      return;
+    }
+
+    if (mode === 'interaction') {
+      const target = anchor.parentElement || this;
+      const events = ['pointerenter', 'click', 'focusin'] as const;
+      const handler = () => {
+        events.forEach(ev => target.removeEventListener(ev, handler));
+        fire();
+      };
+      events.forEach(ev => target.addEventListener(ev, handler, { once: true }));
+      this.__registerCleanup(() => events.forEach(ev => target.removeEventListener(ev, handler)));
+      return;
+    }
+
+    const ric = (globalThis as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void }).requestIdleCallback;
+    const cic = (globalThis as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    if (typeof ric === 'function') {
+      const id = ric(fire);
+      this.__registerCleanup(() => cic?.(id));
+    } else {
+      const id = setTimeout(fire, 0);
+      this.__registerCleanup(() => clearTimeout(id));
+    }
+  }
+
   public __recordInputChange(prop: string, prev: unknown, current: unknown) {
     this.__pendingChanges[prop] = { prev, current };
     const watchers = (this as unknown as ComponentInternal).__watchers;

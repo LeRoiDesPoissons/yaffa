@@ -102,5 +102,9 @@ describe('compileTemplate & typeCheckTemplate', () => {
     );
     expect(emptyFor.mountCode).toContain("document.createComment('*empty')");
     expect(emptyFor.updateCode).toContain('.length === 0');
+
+    const deferred = compileTemplate('<heavy-chart *defer="viewport"></heavy-chart>');
+    expect(deferred.mountCode).toContain('this.__setupDefer(');
+    expect(deferred.mountCode).toContain('"viewport"');
   });
 });

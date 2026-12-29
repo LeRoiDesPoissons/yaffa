@@ -171,7 +171,7 @@ export function typeCheckTemplate(
     }
 
     for (const [attr, val] of node.attributes.entries()) {
-      if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*default' || attr === '*empty') continue;
+      if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*default' || attr === '*empty' || attr === '*defer') continue;
       if (attr === '*switch' || attr === '*case') {
         checks.push(`void (${resolveExpr(val, nextLocals)});`);
         continue;

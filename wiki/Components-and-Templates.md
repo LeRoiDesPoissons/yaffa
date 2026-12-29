@@ -239,3 +239,14 @@ const theme = createStyleSheet(`
 
 registerSharedStyles(theme);
 ```
+
+
+## Deferred Rendering (`*defer`)
+
+Defer mounting below-the-fold or heavy components until `viewport`, `idle`, or `interaction`:
+
+```html
+<analytics-chart *defer="viewport"></analytics-chart>
+<activity-feed *defer="idle"></activity-feed>
+<rich-editor *defer="interaction"></rich-editor>
+```

@@ -95,6 +95,13 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
     insertText: '*empty'
   },
   {
+    label: '*defer',
+    kind: 'directive',
+    detail: 'Yaffa deferred rendering',
+    documentation: 'Defers mounting this element until `viewport`, `idle`, or `interaction`.\n\n**Example**\n```html\n<heavy-chart *defer="viewport"></heavy-chart>\n```',
+    insertText: '*defer="$1"'
+  },
+  {
     label: '*for',
     kind: 'directive',
     detail: 'Yaffa keyed loop',
