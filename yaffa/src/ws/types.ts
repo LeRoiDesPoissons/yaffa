@@ -27,6 +27,8 @@ export interface WebSocketConnectOptions {
   reconnectDelayMs?: number;
   /** Optional heartbeat ping interval in milliseconds. */
   heartbeatIntervalMs?: number;
+  /** Maximum number of outbound messages to queue while disconnected (oldest dropped when exceeded; defaults to `100`). */
+  maxQueueSize?: number;
   /** Custom outbound serializer (defaults to `JSON.stringify({ type, payload })`). */
   serialize?: (type: string, payload: unknown) => string;
   /** Custom inbound deserializer (defaults to parsing `{ type, payload }` JSON). */

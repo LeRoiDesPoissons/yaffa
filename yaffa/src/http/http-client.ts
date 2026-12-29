@@ -64,6 +64,7 @@ function canonicalHeaderKey(headers: Record<string, string>): string {
 @Injectable()
 export class HttpClient {
   private baseUrl = '';
+  private defaultCredentials?: RequestCredentials;
   private defaultHeaders: Record<string, string> = {
     Accept: 'application/json'
   };
@@ -122,14 +123,64 @@ export class HttpClient {
     return loadPromise;
   }
 
-  /** Configures a default `baseUrl` and/or default request `headers` for all requests. */
-  public configure(options: { baseUrl?: string; headers?: Record<string, string> }) {
+  /** Configures a default `baseUrl`, `credentials`, and/or default request `headers` for all requests. */
+  public configure(options: { baseUrl?: string; headers?: Record<string, string>; credentials?: RequestCredentials }) {
     if (options.baseUrl !== undefined) {
       this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     }
     if (options.headers) {
       this.defaultHeaders = mergeHeadersCaseInsensitive(this.defaultHeaders, options.headers);
     }
+    if (options.credentials !== undefined) {
+      this.defaultCredentials = options.credentials;
+    }
+  }
+
+  /**
+   * Opens a Server-Sent Events (SSE) stream using native `EventSource` against `url` (prefixed with `baseUrl`).
+   * Returns a handle with `close()` to terminate the stream.
+   */
+  public stream<T = string>(
+    url: string,
+    options: {
+      onMessage: (data: T, event: MessageEvent) => void;
+      onOpen?: (event: Event) => void;
+      onError?: (event: Event) => void;
+      eventName?: string;
+      parseJson?: boolean;
+      withCredentials?: boolean;
+      params?: Record<string, string | number | boolean | undefined>;
+    }
+  ): { close: () => void } {
+    if (typeof EventSource === 'undefined') {
+      throw new Error('[yaffa/http] EventSource is not available in this environment.');
+    }
+    const fullUrl = this.buildUrl(url, options.params);
+    const withCredentials = options.withCredentials ?? this.defaultCredentials === 'include';
+    const es = new EventSource(fullUrl, { withCredentials });
+
+    const handleMsg = (ev: MessageEvent) => {
+      const raw = typeof ev.data === 'string' ? ev.data : String(ev.data ?? '');
+      if (options.parseJson) {
+        try {
+          options.onMessage(JSON.parse(raw) as T, ev);
+        } catch {
+          options.onMessage(raw as unknown as T, ev);
+        }
+      } else {
+        options.onMessage(raw as unknown as T, ev);
+      }
+    };
+
+    if (options.eventName) {
+      es.addEventListener(options.eventName, handleMsg as EventListener);
+    } else {
+      es.onmessage = handleMsg;
+    }
+    if (options.onOpen) es.onopen = options.onOpen;
+    if (options.onError) es.onerror = options.onError;
+
+    return { close: () => es.close() };
   }
 
   /**
@@ -553,11 +604,13 @@ export class HttpClient {
       config.onUploadProgress({ loaded: 0, total, percent: 0 });
     }
     try {
+      const credentials = config.credentials ?? this.defaultCredentials;
       let response = await fetch(fullUrl, {
         method: config.method,
         headers,
         body: serializedBody,
-        signal: controller.signal
+        signal: controller.signal,
+        ...(credentials !== undefined ? { credentials } : {}),
       });
 
       if (config.onUploadProgress && serializedBody !== undefined) {

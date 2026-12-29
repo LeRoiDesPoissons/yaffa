@@ -55,4 +55,9 @@ export interface HttpRequestOptions {
    * Optional callback invoked with download progress as response chunks arrive.
    */
   onDownloadProgress?: (event: { loaded: number; total: number; percent: number }) => void;
+  /**
+   * Fetch credentials mode (`'include'`, `'same-origin'`, `'omit'`).
+   * Overrides the default configured on `HttpModule.forRoot()` / `HttpClient.configure()`.
+   */
+  credentials?: RequestCredentials;
 }

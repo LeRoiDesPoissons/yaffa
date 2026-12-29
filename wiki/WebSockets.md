@@ -101,3 +101,8 @@ export class ChatService {
   }
 }
 ```
+
+
+### Offline Queue Cap (`maxQueueSize`)
+
+Pass `maxQueueSize` (defaults to `100`) to `WebSocketModule.forRoot()` or `ws.connect()` to bound the outbound queue while disconnected (oldest frames are dropped once the cap is reached).

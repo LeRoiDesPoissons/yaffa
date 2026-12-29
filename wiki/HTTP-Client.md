@@ -209,3 +209,19 @@ export class UsersService {
   }
 }
 ```
+
+
+## Default Credentials & Server-Sent Events (`http.stream()`)
+
+- **Default Credentials**: Set `credentials: 'include'` once in `HttpModule.forRoot({ baseUrl: '/api', credentials: 'include' })` (or `http.configure({ credentials: 'include' })`) so cookie-session requests automatically include cookies.
+- **Server-Sent Events (SSE)**: Stream one-way server updates with `http.stream(url, { onMessage, parseJson, eventName, withCredentials })`:
+
+```ts
+const sub = http.stream<{ text: string }>('/events/notifications', {
+  parseJson: true,
+  onMessage: data => console.log('Notification:', data.text),
+});
+
+// Later, when done:
+sub.close();
+```

@@ -45,6 +45,8 @@ export type HttpModuleConfig = {
   baseUrl?: string;
   /** Default headers merged into every request. */
   headers?: Record<string, string>;
+  /** Default fetch credentials mode (`'include'`, `'same-origin'`, `'omit'`). */
+  credentials?: RequestCredentials;
   /** Validation mode when `schema` or `schemaUrl` is provided (defaults to `'strict'`). */
   schemaMode?: ApiSchemaValidationMode;
   /** Global request middlewares (e.g. `[bearerAuth(...), xsrfMiddleware()]`). */
@@ -186,6 +188,7 @@ export class HttpModule {
             client.configure({
               baseUrl: config.baseUrl,
               headers: config.headers,
+              credentials: config.credentials,
             });
             if (config.middlewares) {
               for (const mw of config.middlewares) {

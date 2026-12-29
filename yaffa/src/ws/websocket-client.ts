@@ -94,8 +94,17 @@ export class WebSocketClient {
     if (this.socket && this.socket.readyState === WS_OPEN) {
       this.socket.send(frame);
     } else {
-      this.queue.push(frame);
+      this.enqueueFrame(frame);
     }
+  }
+
+  private enqueueFrame(frame: string): void {
+    const maxQueue = this.options.maxQueueSize ?? 100;
+    if (maxQueue <= 0) return;
+    while (this.queue.length >= maxQueue) {
+      this.queue.shift();
+    }
+    this.queue.push(frame);
   }
 
   /**
