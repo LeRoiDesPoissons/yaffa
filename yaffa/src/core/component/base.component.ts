@@ -2,6 +2,7 @@ import { Emitter } from "./helpers/emitter";
 import { directiveRegistry } from "../directives/directive-registry";
 import { ActiveDirectiveHandle } from "../directives/types";
 import { applySharedStyles } from "../styles/shared-styles";
+import { YAFFA_ERROR_EVENT, YaffaErrorEventDetail } from "../boundaries/error-boundary";
 import { hmrRegistry } from "./hmr";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { scheduleUpdate } from "./scheduler";
@@ -14,6 +15,7 @@ interface ComponentInternal extends BaseComponent {
   __watchers?: Map<string, string[]>;
   __hostBindings?: Map<string, string>;
   __hostListeners?: Array<{ eventName: string; methodKey: string }>;
+  __errorBoundaryMethod?: string;
   [key: string]: unknown;
 }
 
@@ -207,16 +209,47 @@ export abstract class BaseComponent extends SafeHTMLElement {
     if (!hmrRegistry.has(tag)) hmrRegistry.set(tag, new Set());
     hmrRegistry.get(tag)!.add(this);
 
+    const errorBoundaryMethod = (this as unknown as ComponentInternal).__errorBoundaryMethod;
+    if (errorBoundaryMethod) {
+      const errListener = (event: Event) => {
+        const custom = event as CustomEvent<YaffaErrorEventDetail>;
+        if (custom.detail?.source === this) return;
+        custom.preventDefault();
+        custom.stopPropagation();
+        const proxyRecord = this.__proxy as unknown as Record<string, unknown>;
+        const fn = proxyRecord[errorBoundaryMethod];
+        if (typeof fn === 'function') {
+          (fn as (err: unknown, source?: HTMLElement) => void).call(
+            this.__proxy,
+            custom.detail?.error,
+            custom.detail?.source
+          );
+        }
+      };
+      this.addEventListener(YAFFA_ERROR_EVENT, errListener);
+      this.__registerCleanup(() => this.removeEventListener(YAFFA_ERROR_EVENT, errListener));
+    }
+
     if (!this.__isMounted) {
       this.__isMounted = true;
-      this.__mount();
+      try {
+        this.__mount();
+      } catch (err) {
+        this.__dispatchComponentError(err);
+        return;
+      }
     }
 
     this.__flushChanges();
 
     if (!this.__isInitialized) {
       this.__isInitialized = true;
-      (this.__proxy as Partial<OnMount>).onMount?.();
+      try {
+        (this.__proxy as Partial<OnMount>).onMount?.();
+      } catch (err) {
+        this.__dispatchComponentError(err);
+        return;
+      }
     }
 
     const hostListeners = (this as unknown as ComponentInternal).__hostListeners;
@@ -252,12 +285,30 @@ export abstract class BaseComponent extends SafeHTMLElement {
     this.__runReactiveUpdate();
   }
 
+  private __dispatchComponentError(error: unknown) {
+    if (typeof CustomEvent !== 'undefined') {
+      const ev = new CustomEvent<YaffaErrorEventDetail>(YAFFA_ERROR_EVENT, {
+        detail: { error, source: this },
+        bubbles: true,
+        composed: true,
+        cancelable: true
+      });
+      const notPrevented = this.dispatchEvent(ev);
+      if (!notPrevented) return;
+    }
+    throw error;
+  }
+
   private __runReactiveUpdate() {
     cleanupSubscriber(this.__triggerUpdate);
-    reactiveContext.runWith(this.__triggerUpdate, () => {
-      this.__applyHostBindings();
-      this.__update();
-    });
+    try {
+      reactiveContext.runWith(this.__triggerUpdate, () => {
+        this.__applyHostBindings();
+        this.__update();
+      });
+    } catch (err) {
+      this.__dispatchComponentError(err);
+    }
   }
 
   private __applyHostBindings() {

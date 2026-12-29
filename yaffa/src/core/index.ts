@@ -3,6 +3,7 @@ export * from './component';
 export * from './directives';
 export * from './overlay';
 export * from './styles';
+export * from './boundaries';
 export * from './devtools';
 export * from './module';
 export * from './pipes';

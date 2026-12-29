@@ -107,3 +107,24 @@ export class UserProfileComponent implements OnChanges, OnMount, OnUnmount {
   }
 }
 ```
+
+
+## Error Boundaries (`<error-boundary>` & `@ErrorBoundary`)
+
+Catch mount/update/lifecycle errors in any descendant subtree without crashing the entire app:
+
+```html
+<error-boundary fallback="Failed to load widget.">
+  <unstable-widget></unstable-widget>
+  <div slot="fallback">Custom fallback UI</div>
+</error-boundary>
+```
+
+Or handle errors directly in a parent component with `@ErrorBoundary()`:
+
+```ts
+@ErrorBoundary()
+onChildError(error: unknown) {
+  this.errorMessage = error instanceof Error ? error.message : String(error);
+}
+```
