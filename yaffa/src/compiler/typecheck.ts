@@ -1,8 +1,16 @@
 import path from 'node:path';
+import * as parser from '@babel/parser';
+import generateModule from '@babel/generator';
+import * as t from '@babel/types';
 import { Project, ScriptTarget, ModuleResolutionKind } from 'ts-morph';
 import { parseTemplateHTML } from './html-parser';
 import { compileExpression } from './expression-compiler';
+import { buildRouteUnionType, ScannedRoute } from './scan-project-routes';
 import { ParsedNode } from './types';
+
+type GenerateFn = typeof generateModule;
+const generate: GenerateFn =
+  (generateModule as unknown as { default?: GenerateFn }).default ?? generateModule;
 
 let tsProject: Project | null = null;
 
@@ -25,7 +33,59 @@ function getTsProject(): Project {
 }
 
 /**
+ * Converts string-literal `+` concatenations (like `'/tasks/' + ctx.task.id`)
+ * into a template literal (`` `/tasks/${ctx.task.id}` ``) so TypeScript preserves
+ * literal route prefixes during template route typechecking.
+ */
+function preserveStringConcatLiterals(compiledExpr: string): string {
+  try {
+    const ast = parser.parse(`(${compiledExpr})`, {
+      sourceType: 'module',
+      plugins: ['typescript']
+    });
+    const stmt = ast.program.body[0];
+    if (!t.isExpressionStatement(stmt) || !t.isBinaryExpression(stmt.expression, { operator: '+' })) {
+      return compiledExpr;
+    }
+
+    const parts: t.Expression[] = [];
+    let hasStringLiteral = false;
+    function flatten(node: t.Expression) {
+      if (t.isBinaryExpression(node, { operator: '+' }) && t.isExpression(node.left) && t.isExpression(node.right)) {
+        flatten(node.left);
+        flatten(node.right);
+      } else {
+        if (t.isStringLiteral(node)) hasStringLiteral = true;
+        parts.push(node);
+      }
+    }
+    flatten(stmt.expression);
+    if (!hasStringLiteral) return compiledExpr;
+
+    const quasis: t.TemplateElement[] = [];
+    const expressions: t.Expression[] = [];
+    let currentStr = '';
+
+    for (const part of parts) {
+      if (t.isStringLiteral(part)) {
+        currentStr += part.value;
+      } else {
+        quasis.push(t.templateElement({ raw: currentStr, cooked: currentStr }, false));
+        currentStr = '';
+        expressions.push(part);
+      }
+    }
+    quasis.push(t.templateElement({ raw: currentStr, cooked: currentStr }, true));
+    const tpl = t.templateLiteral(quasis, expressions);
+    return generate(tpl).code;
+  } catch {
+    return compiledExpr;
+  }
+}
+
+/**
  * Typechecks a component's HTML template expressions against its TypeScript class using `ts-morph`.
+ * When `routes` are supplied, also validates `<router-link to>` and `<router-link [to]>` against registered routes.
  *
  * @returns An array of formatted diagnostic messages (empty when valid).
  */
@@ -33,10 +93,12 @@ export function typeCheckTemplate(
   tsFilePath: string,
   tsCode: string,
   className: string,
-  htmlContent: string
+  htmlContent: string,
+  routes?: ScannedRoute[]
 ): string[] {
   const checks: string[] = [];
   const nodes = parseTemplateHTML(htmlContent);
+  const routeUnion = routes ? buildRouteUnionType(routes) : null;
 
   function resolveExpr(expr: string, localNames: string[]): string {
     return compileExpression(expr, localNames);
@@ -100,6 +162,18 @@ export function typeCheckTemplate(
     for (const [attr, val] of node.attributes.entries()) {
       if (attr === '*for' || attr === '*if' || attr === '*else') continue;
 
+      if (node.tagName === 'router-link' && routeUnion) {
+        if (attr === 'to') {
+          checks.push(`__checkRoutePath(${JSON.stringify(val)});`);
+          continue;
+        }
+        if (attr === '[to]') {
+          const compiledTo = preserveStringConcatLiterals(resolveExpr(val, nextLocals));
+          checks.push(`__checkRoutePath(${compiledTo});`);
+          continue;
+        }
+      }
+
       if (attr.startsWith('[')) {
         checks.push(`void (${resolveExpr(val, nextLocals)});`);
       } else if (attr.startsWith('@')) {
@@ -138,9 +212,17 @@ export function typeCheckTemplate(
 
   extractChildren(nodes, []);
 
+  const routeCheckDecl = routeUnion
+    ? `
+    type __YaffaRegisteredRoute = ${routeUnion};
+    type __YaffaRoutePath = __YaffaRegisteredRoute | \`\${__YaffaRegisteredRoute}?\${string}\` | \`\${__YaffaRegisteredRoute}#\${string}\`;
+    declare function __checkRoutePath(path: __YaffaRoutePath): void;`
+    : `declare function __checkRoutePath(path: string): void;`;
+
   const virtualCode = `
     ${tsCode}
     declare function __pipe(name: string, value: unknown, ...args: unknown[]): unknown;
+    ${routeCheckDecl}
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     function __templateTypeCheck(ctx: ${className}, $event: any) {
       ${checks.join('\n')}

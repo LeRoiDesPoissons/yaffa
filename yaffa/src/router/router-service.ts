@@ -3,7 +3,7 @@ import { ref } from "../core/reactivity";
 import { ComponentConstructor, Constructor } from "../core/types";
 import { RouterLink } from "./router-link";
 import { RouterOutlet } from "./router-outlet";
-import type { MatchedRouteLevel, NavigateOptions, QueryParams, Route, RouteListener, RouteSnapshot } from "./types";
+import type { MatchedRouteLevel, NavigateOptions, QueryParams, RegisteredRoutePath, Route, RouteListener, RouteSnapshot } from "./types";
 
 const FORBIDDEN_ROUTE_PROPS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -122,7 +122,7 @@ export class RouterService {
         const verdict = await guard(activeComponent, this.current);
         if (verdict === false) return false;
         if (typeof verdict === 'string') {
-          await this.navigate(verdict, true);
+          await this.navigate(verdict as RegisteredRoutePath, true);
           return false;
         }
       }
@@ -131,7 +131,7 @@ export class RouterService {
   }
 
   /** Builds a relative URL string by applying optional `query` parameters (with optional merge against current URL). */
-  public buildUrl(to: string, query?: QueryParams, mergeQuery = false): string {
+  public buildUrl(to: RegisteredRoutePath, query?: QueryParams, mergeQuery = false): string {
     const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
     const url = new URL(to, baseOrigin);
 
@@ -167,7 +167,7 @@ export class RouterService {
    * Router.navigate('/tasks', { query: { filter: 'active', page: 2 } });
    * ```
    */
-  public async navigate(to: string, optionsOrReplace: boolean | NavigateOptions = false) {
+  public async navigate(to: RegisteredRoutePath, optionsOrReplace: boolean | NavigateOptions = false) {
     const options: NavigateOptions =
       typeof optionsOrReplace === 'boolean' ? { replace: optionsOrReplace } : optionsOrReplace;
     const targetUrl =

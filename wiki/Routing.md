@@ -98,3 +98,26 @@ export class TaskListComponent {
 ```
 
 Because `Router.current` is backed by a reactive `ref()`, reading `nav.query`, `nav.params`, or `nav.data` inside templates or `effect()` automatically triggers updates whenever the URL or query string changes.
+
+## Typesafe Routing
+
+`YaffaPlugin()`, `yaffa check`, and `yaffa routes` automatically scan all `@Module({ routes })` and `forChild()` definitions in `src/` and generate `src/yaffa-routes.d.ts` augmenting `YaffaRouteRegistry`:
+
+```typescript
+// Auto-generated src/yaffa-routes.d.ts
+export {};
+
+declare global {
+  interface YaffaRouteRegistry {
+    routes:
+      | "/"
+      | "/tasks"
+      | `/tasks/${string}`;
+  }
+}
+```
+
+With `src/yaffa-routes.d.ts` in place:
+- **`Router.navigate()`** gets IDE autocomplete and TypeScript compile errors on unknown paths (e.g. `Router.navigate('/nonexistent')` fails `tsc`, while `Router.navigate('/tasks/42?tab=info')` passes).
+- **`<router-link to="...">` and `<router-link [to]="...">`** are validated at build time and by `yaffa check` against all concrete (non-wildcard) routes — catching both static typos (`to="/missing"`) and dynamic path typos (`[to]="'/wrong/' + task.id"` or ``[to]="`/wrong/${task.id}`"``).
+

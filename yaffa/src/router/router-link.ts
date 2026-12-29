@@ -1,5 +1,5 @@
 import { Router } from "./router";
-import type { QueryParams } from "./types";
+import type { QueryParams, RegisteredRoutePath } from "./types";
 
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
@@ -28,7 +28,7 @@ export class RouterLink extends SafeHTMLElement {
     e.preventDefault();
     const to = this.getAttribute('to');
     if (to) {
-      void Router.navigate(to, {
+      void Router.navigate(to as RegisteredRoutePath, {
         query: this.resolvedQuery,
         replace: this.replace,
         mergeQuery: this.mergeQuery
@@ -50,11 +50,11 @@ export class RouterLink extends SafeHTMLElement {
   }
 
   /** Target path (mirrors the `to` attribute). */
-  public get to(): string {
-    return this.getAttribute('to') || '';
+  public get to(): RegisteredRoutePath {
+    return (this.getAttribute('to') || '') as RegisteredRoutePath;
   }
 
-  public set to(value: string) {
+  public set to(value: RegisteredRoutePath) {
     this.setAttribute('to', value ?? '');
   }
 
@@ -136,7 +136,10 @@ export class RouterLink extends SafeHTMLElement {
       return;
     }
     const query = this.resolvedQuery;
-    const href = query || this.mergeQuery ? Router.buildUrl(to, query, this.mergeQuery) : to;
+    const href =
+      query || this.mergeQuery
+        ? Router.buildUrl(to as RegisteredRoutePath, query, this.mergeQuery)
+        : to;
     this.anchor.setAttribute('href', href);
   }
 }
