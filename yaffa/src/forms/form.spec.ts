@@ -66,4 +66,25 @@ describe('Form & FormField', () => {
     ]);
     expect(vField.valid).toBe(true);
   });
+
+  it('passes { http, signal } context to async validators and aborts stale runs', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let hasHttp = false;
+    const field = new FormField('alice', [], [
+      async (_val, { http, signal }) => {
+        hasHttp = typeof http.get === 'function';
+        capturedSignal = signal;
+        return null;
+      }
+    ]);
+
+    expect(await field.validateAsync()).toBe(true);
+    expect(hasHttp).toBe(true);
+    expect(capturedSignal).toBeInstanceOf(AbortSignal);
+    expect(capturedSignal?.aborted).toBe(false);
+
+    // Calling reset() aborts the signal
+    field.reset();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
 });

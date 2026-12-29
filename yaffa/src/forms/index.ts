@@ -1,5 +1,5 @@
 export { FormField } from './form-field';
-export type { AsyncValidatorFn } from './form-field';
+export type { AsyncValidatorFn, AsyncValidatorContext } from './form-field';
 export { Form } from './form';
 export { FormArray } from './form-array';
 export type { ArrayControl } from './form-array';

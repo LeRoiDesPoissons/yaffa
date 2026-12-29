@@ -5,9 +5,12 @@
 ```ts
 import { Form, FormField, FormArray, zodValidator, valibotValidator } from '@leroidespoissons/yaffa/forms';
 
-// Async validator
+// Async validator (receives { http, signal } automatically)
 const username = new FormField('', [], [
-  async (val) => (val === 'taken' ? { taken: true } : null)
+  async (val, { http, signal }) => {
+    const res = await http.get<{ available: boolean }>(`/api/users/check?name=${encodeURIComponent(val)}`, { signal });
+    return res.available ? null : { taken: true };
+  }
 ]);
 await username.validateAsync();
 

@@ -1,6 +1,18 @@
+import { Injector } from "../core/di";
+import { HttpClient } from "../http/http-client";
 import { ValidatorFn, ValidationErrors } from "./types";
 
-export type AsyncValidatorFn<T = unknown> = (value: T) => Promise<ValidationErrors>;
+export interface AsyncValidatorContext {
+  /** Shared `HttpClient` instance resolved from the Yaffa `Injector`. */
+  http: HttpClient;
+  /** `AbortSignal` automatically aborted if a newer validation run starts or the field resets. */
+  signal: AbortSignal;
+}
+
+export type AsyncValidatorFn<T = unknown> = (
+  value: T,
+  ctx: AsyncValidatorContext
+) => Promise<ValidationErrors>;
 
 /**
  * Reactive form control holding a typed value, synchronous and async validators,
@@ -12,6 +24,7 @@ export class FormField<T = unknown> {
   private _validators: ValidatorFn[];
   private _asyncValidators: AsyncValidatorFn<T>[];
   private _asyncRunId = 0;
+  private _asyncAbort: AbortController | null = null;
   private _listeners = new Set<(val: T) => void>();
 
   public touched = false;
@@ -47,8 +60,10 @@ export class FormField<T = unknown> {
     return this.errors !== null;
   }
 
-  /** Runs synchronous and async validators, cancelling stale in-flight runs. */
+  /** Runs synchronous and async validators, passing `{ http, signal }` and aborting stale runs. */
   public async validateAsync(): Promise<boolean> {
+    this._asyncAbort?.abort();
+    this._asyncAbort = null;
     this.validate();
     if (this.errors !== null || this._asyncValidators.length === 0) {
       this.pending = false;
@@ -56,10 +71,17 @@ export class FormField<T = unknown> {
     }
 
     const runId = ++this._asyncRunId;
+    const controller = new AbortController();
+    this._asyncAbort = controller;
+    const ctx: AsyncValidatorContext = {
+      http: Injector.resolve(HttpClient),
+      signal: controller.signal
+    };
+
     this.pending = true;
     this._listeners.forEach(fn => fn(this._value));
 
-    const results = await Promise.all(this._asyncValidators.map(fn => fn(this._value)));
+    const results = await Promise.all(this._asyncValidators.map(fn => fn(this._value, ctx)));
     if (runId !== this._asyncRunId) return this.valid;
 
     let merged: Record<string, unknown> | null = null;
@@ -92,8 +114,12 @@ export class FormField<T = unknown> {
     }
   }
 
-  /** Resets the field to `value` (or its initial value), clears `dirty`/`touched`, and re-validates. */
+  /** Resets the field to `value` (or its initial value), clears `dirty`/`touched`, aborts pending async validation, and re-validates. */
   public reset(value: T = this._initialValue) {
+    this._asyncAbort?.abort();
+    this._asyncAbort = null;
+    this._asyncRunId++;
+    this.pending = false;
     this._value = value;
     this.dirty = false;
     this.touched = false;
