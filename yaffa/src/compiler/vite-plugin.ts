@@ -6,6 +6,7 @@ import { compileTemplate } from './template-compiler';
 import { typeCheckTemplate } from './typecheck';
 import { validateTemplateTags } from './tag-validator';
 import { scanProjectRegistry } from './scan-project-registry';
+import { syncRouteTypesFile } from './scan-project-routes';
 import { ProjectRegistry, YaffaPluginOptions, YaffaVitePlugin } from './types';
 
 /**
@@ -24,6 +25,7 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
     if (!cachedRegistry) {
       const srcRoot = path.resolve(projectRoot, 'src');
       cachedRegistry = scanProjectRegistry(srcRoot);
+      syncRouteTypesFile(srcRoot, cachedRegistry.routes);
     }
     return cachedRegistry;
   }
@@ -38,12 +40,16 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
 
     buildStart() {
       cachedRegistry = null;
+      getRegistry();
     },
 
     handleHotUpdate({ file, server }) {
       const normalized = path.resolve(file);
-      if (file.endsWith('.ts')) {
+      if (file.endsWith('.ts') && !file.endsWith('yaffa-routes.d.ts')) {
         cachedRegistry = null;
+        if (file.endsWith('.module.ts')) {
+          getRegistry();
+        }
       }
 
       const owners = assetToComponent.get(normalized);
@@ -99,14 +105,15 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
 
       const htmlContent = fs.readFileSync(htmlPath, 'utf-8');
 
+      const registry = getRegistry();
+
       if (enableTypecheck) {
-        const typeErrors = typeCheckTemplate(id, code, className, htmlContent);
+        const typeErrors = typeCheckTemplate(id, code, className, htmlContent, registry.routes);
         if (typeErrors.length > 0) {
           this.error(typeErrors.join('\n'));
         }
       }
 
-      const registry = getRegistry();
       const tagErrors = validateTemplateTags(htmlPath, htmlContent, registry);
       if (tagErrors.length > 0) {
         this.error(tagErrors.join('\n'));

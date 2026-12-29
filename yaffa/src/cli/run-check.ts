@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   scanProjectRegistry,
+  syncRouteTypesFile,
   transformComponentClass,
   typeCheckTemplate,
   validateTemplateTags
@@ -20,6 +21,7 @@ export function runCheck(rootDir = process.cwd()): boolean {
   }
 
   const registry = scanProjectRegistry(srcRoot);
+  syncRouteTypesFile(srcRoot, registry.routes);
   const allErrors: string[] = [];
 
   function walk(dir: string) {
@@ -40,7 +42,7 @@ export function runCheck(rootDir = process.cwd()): boolean {
 
         const htmlContent = fs.readFileSync(htmlPath, 'utf-8');
         allErrors.push(...validateTemplateTags(htmlPath, htmlContent, registry));
-        allErrors.push(...typeCheckTemplate(fullPath, code, transformed.className, htmlContent));
+        allErrors.push(...typeCheckTemplate(fullPath, code, transformed.className, htmlContent, registry.routes));
       }
     }
   }

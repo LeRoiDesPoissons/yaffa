@@ -65,6 +65,7 @@ Sub-package	Purpose
   - Native `<slot>` content projection
 #### @leroidespoissons/yaffa/router
   - `Router`, `CurrentNavigation`, `<router-outlet>`, `<router-link>`
+  - **Typesafe routing**: Auto-generated `src/yaffa-routes.d.ts` checks `Router.navigate()` and `<router-link to / [to]>` at compile time
   - Query parameters on `Router.navigate()` & `<router-link [query]>` with `mergeQuery` support
   - Nested child routes, dynamic `:params`, `redirectTo`, `title`, scroll restoration
   - `canActivate` & `canDeactivate` route guards, `resolve` data resolvers

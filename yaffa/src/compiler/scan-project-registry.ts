@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { scanProjectRoutes } from './scan-project-routes';
 import { ProjectRegistry } from './types';
 
 function stripComments(src: string): string {
@@ -43,5 +44,6 @@ export function scanProjectRegistry(srcRoot: string): ProjectRegistry {
   }
 
   walkDir(srcRoot);
-  return { selectorToComponent, declaredComponents };
+  const routes = scanProjectRoutes(srcRoot);
+  return { selectorToComponent, declaredComponents, routes };
 }

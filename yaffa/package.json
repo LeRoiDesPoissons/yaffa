@@ -1,6 +1,6 @@
 {
   "name": "@leroidespoissons/yaffa",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "repository": {
     "type": "git",
@@ -52,9 +52,9 @@
     "test": "vitest run",
     "prepack": "yarn build",
     "release": "yarn test && yarn build && npm publish",
-    "release:patch": "npm version patch --no-git-tag-version && yarn release",
-    "release:minor": "npm version minor --no-git-tag-version && yarn release",
-    "release:major": "npm version major --no-git-tag-version && yarn release",
+    "release:patch": "npm version patch",
+    "release:minor": "npm version minor",
+    "release:major": "npm version major",
     "publish:wiki": "node scripts/publish-wiki.ts"
   },
   "peerDependencies": {
