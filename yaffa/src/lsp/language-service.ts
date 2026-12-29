@@ -93,6 +93,27 @@ const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
     detail: 'Yaffa reactive form binding',
     documentation: 'Two-way binds an `<input>`, `<select>`, or checkbox to a `FormField` (syncs both user input and programmatic `setValue()`/`reset()`/`markAllAsTouched()`).\n\n**Example**\n```html\n<input [formControl]="taskForm.controls.title" />\n```',
     insertText: '[formControl]="$1"'
+  },
+  {
+    label: '[(value)]',
+    kind: 'directive',
+    detail: 'Yaffa two-way binding',
+    documentation: 'Two-way binds a component property to a native input/select or a child `@Model()` property.\n\n**Example**\n```html\n<input [(value)]="searchQuery" />\n<search-box [(value)]="searchQuery"></search-box>\n```',
+    insertText: '[(value)]="$1"'
+  },
+  {
+    label: '[(checked)]',
+    kind: 'directive',
+    detail: 'Yaffa two-way checkbox binding',
+    documentation: 'Two-way binds a boolean component property to a checkbox `checked` state.\n\n**Example**\n```html\n<input type="checkbox" [(checked)]="isDone" />\n```',
+    insertText: '[(checked)]="$1"'
+  },
+  {
+    label: '#ref',
+    kind: 'directive',
+    detail: 'Yaffa template reference',
+    documentation: 'Registers an element or child component reference accessible via `@ViewChild(\'refName\')`.\n\n**Example**\n```html\n<input #searchInput type="text" />\n```',
+    insertText: '#$1'
   }
 ];
 
@@ -529,6 +550,22 @@ export class YaffaLanguageService {
             detail: `@Emit() ${e.typeText}`,
             documentation: e.jsdoc || undefined,
             insertText: `@${e.name}="$1"`
+          });
+        }
+        for (const m of target.models) {
+          items.push({
+            label: `[(${m.name})]`,
+            kind: 'property',
+            detail: `@Model() ${m.typeText}`,
+            documentation: m.jsdoc || undefined,
+            insertText: `[(${m.name})]="$1"`
+          });
+          items.push({
+            label: `[${m.name}]`,
+            kind: 'property',
+            detail: `@Model() ${m.typeText}`,
+            documentation: m.jsdoc || undefined,
+            insertText: `[${m.name}]="$1"`
           });
         }
       }

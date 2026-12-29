@@ -18,6 +18,7 @@ export interface IndexedComponent {
   classStart: number;
   props: IndexedMember[];
   emits: IndexedMember[];
+  models: IndexedMember[];
 }
 
 export interface IndexedPipe {
@@ -227,6 +228,7 @@ export function scanWorkspaceIndex(srcRoot: string): WorkspaceIndex {
           const htmlPath = templateUrl ? path.resolve(path.dirname(file), templateUrl) : undefined;
           const props: IndexedMember[] = [];
           const emits: IndexedMember[] = [];
+          const models: IndexedMember[] = [];
 
           for (const member of stmt.members) {
             if (!ts.isPropertyDeclaration(member) || !member.name) continue;
@@ -244,6 +246,9 @@ export function scanWorkspaceIndex(srcRoot: string): WorkspaceIndex {
             if (getDecoratorCall(member, 'Emit')) {
               emits.push({ name: memberName, typeText, jsdoc, start: member.name.getStart(sf) });
             }
+            if (getDecoratorCall(member, 'Model')) {
+              models.push({ name: memberName, typeText, jsdoc, start: member.name.getStart(sf) });
+            }
           }
 
           const indexed: IndexedComponent = {
@@ -254,7 +259,8 @@ export function scanWorkspaceIndex(srcRoot: string): WorkspaceIndex {
             jsdoc: getJsDocText(stmt, sf),
             classStart: stmt.name.getStart(sf),
             props,
-            emits
+            emits,
+            models
           };
           components.set(selector, indexed);
           if (htmlPath) {

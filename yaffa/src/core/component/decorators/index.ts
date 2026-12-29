@@ -4,3 +4,5 @@ export { On } from './on.decorator';
 export { Prop } from './prop.decorator';
 export { Emit } from './emit.decorator';
 export { Observe } from './observe.decorator';
+export { ViewChild } from './view-child.decorator';
+export { Model } from './model.decorator';

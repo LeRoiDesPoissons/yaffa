@@ -131,6 +131,7 @@ function createReactive<T extends object>(
 export abstract class BaseComponent extends SafeHTMLElement {
   public __proxy: this;
   public __root: ShadowRoot;
+  public __refs: Record<string, HTMLElement | undefined> = {};
   public __triggerUpdate: Subscriber;
   public __keyedPools = new Map<string, Map<unknown, KeyedPoolEntry>>();
   private __pendingChanges: Record<string, SimpleChange> = {};

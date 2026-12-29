@@ -199,7 +199,12 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
     for (const [attr, val] of node.attributes.entries()) {
       if (attr === '*for' || attr === '*if' || attr === '*else') continue;
 
-      if (attr.startsWith('@')) {
+      if (attr.startsWith('#')) {
+        const refName = attr.slice(1).trim();
+        if (refName) {
+          mOut.push(`this.__refs[${JSON.stringify(refName)}] = ${elRef};`);
+        }
+      } else if (attr.startsWith('@')) {
         const eventName = attr.slice(1);
         const handler = compileEventHandler(val, localVars);
         mOut.push(`${elRef}.addEventListener(${JSON.stringify(eventName)}, ($event) => { ${handler}; });`);
@@ -215,7 +220,16 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
             : targetExpr;
         const targetOut = node.tagName === 'select' && propName === 'value' ? postChildUpdates : uOut;
         targetOut.push(`if (${elRef}[${propKey}] !== ${normalizedVal}) { ${elRef}[${propKey}] = ${normalizedVal}; }`);
-        const eventName = propName === 'checked' ? 'change' : propName === 'value' ? 'input' : `${propName}Change`;
+        const isCustomEl = node.tagName.includes('-');
+        const eventName = isCustomEl
+          ? `${propName}Change`
+          : propName === 'checked'
+          ? 'change'
+          : node.tagName.toLowerCase() === 'select' && propName === 'value'
+          ? 'change'
+          : propName === 'value'
+          ? 'input'
+          : `${propName}Change`;
         mOut.push(`
           ${elRef}.addEventListener(${JSON.stringify(eventName)}, ($event) => {
             const nextVal = $event instanceof CustomEvent ? $event.detail : $event.target[${propKey}];

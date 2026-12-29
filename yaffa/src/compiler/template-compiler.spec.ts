@@ -41,4 +41,46 @@ describe('compileTemplate & typeCheckTemplate', () => {
     expect(updateCode).toContain(`classList.toggle("a');alert(1);('"`);
     expect(updateCode).toContain(`setAttribute("x');alert(2);('"`);
   });
+
+  it('compiles #ref template references without setting DOM attributes', () => {
+    const { mountCode } = compileTemplate('<input #searchInput type="text" />');
+    expect(mountCode).toContain('this.__refs["searchInput"] =');
+    expect(mountCode).not.toContain('setAttribute("#searchInput"');
+  });
+
+  it('compiles [(value)] with input on native inputs, change on select, and valueChange on custom elements', () => {
+    const nativeInput = compileTemplate('<input [(value)]="query" />');
+    expect(nativeInput.mountCode).toContain('addEventListener("input"');
+    expect(nativeInput.updateCode).toContain('["value"]');
+
+    const selectEl = compileTemplate('<select [(value)]="filter"></select>');
+    expect(selectEl.mountCode).toContain('addEventListener("change"');
+
+    const customEl = compileTemplate('<search-box [(value)]="query"></search-box>');
+    expect(customEl.mountCode).toContain('addEventListener("valueChange"');
+  });
+
+  it('typechecks [(prop)] writability and #ref templates', () => {
+    const code = `
+      export class FormComp {
+        query = '';
+        readonly locked = 'fixed';
+      }
+    `;
+    const validErrors = typeCheckTemplate(
+      'form.component.ts',
+      code,
+      'FormComp',
+      '<input #searchInput [(value)]="query" />'
+    );
+    expect(validErrors).toEqual([]);
+
+    const invalidErrors = typeCheckTemplate(
+      'form.component.ts',
+      code,
+      'FormComp',
+      '<input [(value)]="locked" />'
+    );
+    expect(invalidErrors.length).toBeGreaterThan(0);
+  });
 });

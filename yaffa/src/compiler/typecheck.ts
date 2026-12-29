@@ -174,7 +174,10 @@ export function typeCheckTemplate(
         }
       }
 
-      if (attr.startsWith('[')) {
+      if (attr.startsWith('[(') && attr.endsWith(')]')) {
+        const compiled = resolveExpr(val, nextLocals);
+        checks.push(`${compiled} = ${compiled};`);
+      } else if (attr.startsWith('[')) {
         checks.push(`void (${resolveExpr(val, nextLocals)});`);
       } else if (attr.startsWith('@')) {
         checks.push(`void (${resolveExpr(val, nextLocals)});`);
