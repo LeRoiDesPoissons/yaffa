@@ -7,7 +7,19 @@ export type {
   YaffaApiRoutes,
   ScopedApiPath
 } from './http-module';
-export { pipeMiddlewares, bearerAuth, basicAuth, apiKeyAuth, xsrfMiddleware, refreshAuthInterceptor } from './middleware';
+export {
+  pipeMiddlewares,
+  bearerAuth,
+  basicAuth,
+  apiKeyAuth,
+  xsrfMiddleware,
+  refreshAuthInterceptor,
+  decodeJwtPayload,
+  isJwtExpired,
+  jwtAuth,
+  oauth2Auth,
+  cookieSessionAuth,
+} from './middleware';
 export type { HttpMiddleware } from './middleware';
 export { HttpError } from './helpers';
 export {

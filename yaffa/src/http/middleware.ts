@@ -176,3 +176,110 @@ export function refreshAuthInterceptor(options: {
     });
   };
 }
+
+
+/**
+ * Decodes the JSON payload of a JWT without verifying its signature (client-side inspection only).
+ */
+export function decodeJwtPayload<T extends Record<string, unknown> = Record<string, unknown>>(
+  token: string
+): T | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const json =
+      typeof atob === 'function'
+        ? atob(padded)
+        : Buffer.from(padded, 'base64').toString('utf-8');
+    return JSON.parse(json) as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns `true` if the JWT has an `exp` claim that is expired (or within `skewSeconds` of expiring).
+ */
+export function isJwtExpired(token: string, skewSeconds = 30): boolean {
+  const payload = decodeJwtPayload<{ exp?: number }>(token);
+  if (!payload || typeof payload.exp !== 'number') return false;
+  return Date.now() / 1000 >= payload.exp - skewSeconds;
+}
+
+/**
+ * JWT authentication strategy.
+ * Reads a token from `getToken` (or `localStorage[storageKey]`), proactively refreshes it
+ * when `isJwtExpired()` is true (deduplicating concurrent refreshes), and attaches
+ * `Authorization: Bearer <token>`.
+ */
+export function jwtAuth(options: {
+  getToken?: () => string | null | undefined | Promise<string | null | undefined>;
+  storageKey?: string;
+  refreshToken?: () => Promise<string | null | undefined>;
+  skewSeconds?: number;
+  headerName?: string;
+}): HttpMiddleware {
+  const headerName = options.headerName ?? 'Authorization';
+  const skewSeconds = options.skewSeconds ?? 30;
+  let pendingRefresh: Promise<string | null | undefined> | null = null;
+
+  return async config => {
+    let token = options.getToken
+      ? await options.getToken()
+      : options.storageKey && typeof localStorage !== 'undefined'
+        ? localStorage.getItem(options.storageKey)
+        : null;
+
+    if (token && options.refreshToken && isJwtExpired(token, skewSeconds)) {
+      if (!pendingRefresh) {
+        pendingRefresh = options.refreshToken().finally(() => {
+          pendingRefresh = null;
+        });
+      }
+      token = (await pendingRefresh) ?? token;
+    }
+
+    if (!token) return config;
+    return {
+      ...config,
+      headers: {
+        ...config.headers,
+        [headerName]: `Bearer ${token}`,
+      },
+    };
+  };
+}
+
+/**
+ * OAuth2 / OIDC authentication strategy returning both a `requestMiddleware` (Bearer attachment)
+ * and a `responseMiddleware` (deduplicated 401 refresh & replay with optional `onAuthFailure` hook).
+ */
+export function oauth2Auth(options: {
+  getAccessToken: () => string | null | undefined | Promise<string | null | undefined>;
+  refreshAccessToken: () => Promise<string | null | undefined>;
+  onAuthFailure?: () => void;
+  headerName?: string;
+}) {
+  const headerName = options.headerName ?? 'Authorization';
+  const requestMiddleware = bearerAuth(options.getAccessToken);
+  const responseMiddleware = refreshAuthInterceptor({
+    headerName,
+    refreshToken: async () => {
+      const next = await options.refreshAccessToken();
+      if (!next) options.onAuthFailure?.();
+      return next;
+    },
+  });
+  return { requestMiddleware, responseMiddleware };
+}
+
+/**
+ * Cookie-session authentication strategy (combines XSRF cookie protection for cookie-based backends).
+ */
+export function cookieSessionAuth(
+  options: { cookieName?: string; headerName?: string } = {}
+): HttpMiddleware {
+  return xsrfMiddleware(options);
+}

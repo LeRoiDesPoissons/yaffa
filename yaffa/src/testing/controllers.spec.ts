@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { clearDevToolsHistory, getDevToolsRequests } from '../core/devtools/history';
-import { HttpClient, refreshAuthInterceptor, xsrfMiddleware } from '../http';
+import { HttpClient, isJwtExpired, jwtAuth, refreshAuthInterceptor, xsrfMiddleware } from '../http';
 import { WebSocketClient } from '../ws';
 import { HttpTestingController } from './http-testing-controller';
 import { WsTestingController } from './ws-testing-controller';
@@ -92,5 +92,28 @@ describe('HttpTestingController, WsTestingController, XSRF, 401 refresh, WS RPC 
     expect(wsCtrl.getSent('room:join').length).toBe(2);
 
     ws.disconnect();
+  });
+
+  it('proactively refreshes expired JWTs with jwtAuth strategy', async () => {
+    httpCtrl.install();
+    const expiredPayload = btoa(JSON.stringify({ sub: 'u1', exp: Math.floor(Date.now() / 1000) - 60 }));
+    const expiredJwt = `eyJhbGciOiJIUzI1NiJ9.${expiredPayload}.sig`;
+    expect(isJwtExpired(expiredJwt)).toBe(true);
+
+    const http = new HttpClient();
+    http.addRequestInterceptor(
+      jwtAuth({
+        getToken: () => expiredJwt,
+        refreshToken: async () => 'refreshed-jwt-token',
+      })
+    );
+
+    const p = http.get<{ ok: boolean }>('/api/me');
+    await new Promise(r => setTimeout(r, 10));
+    const req = httpCtrl.expectOne('/api/me');
+    expect(req.headers['Authorization']).toBe('Bearer refreshed-jwt-token');
+    req.flush({ ok: true });
+    expect(await p).toEqual({ ok: true });
+    httpCtrl.verify();
   });
 });
