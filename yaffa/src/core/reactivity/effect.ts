@@ -14,25 +14,47 @@ import { cleanupSubscriber, reactiveContext, Subscriber } from "./reactive-conte
  */
 export function effect(fn: () => void | (() => void)): () => void {
   let disposed = false;
+  let running = false;
+  let rerunPending = false;
   let cleanup: (() => void) | void;
+
+  const runCleanup = () => {
+    const prev = cleanup;
+    cleanup = undefined;
+    if (typeof prev === 'function') {
+      reactiveContext.runUntracked(() => prev());
+    }
+  };
 
   const runner: Subscriber = () => {
     if (disposed) return;
-    if (typeof cleanup === 'function') {
-      cleanup();
+    if (running) {
+      rerunPending = true;
+      return;
     }
-    cleanupSubscriber(runner);
-    cleanup = reactiveContext.runWith(runner, fn);
+    running = true;
+    try {
+      let guard = 0;
+      do {
+        rerunPending = false;
+        runCleanup();
+        cleanupSubscriber(runner);
+        if (disposed) break;
+        cleanup = reactiveContext.runWith(runner, fn);
+        guard++;
+      } while (rerunPending && !disposed && guard < 100);
+    } finally {
+      running = false;
+    }
   };
   runner.deps = new Set();
 
   runner();
 
   return () => {
+    if (disposed) return;
     disposed = true;
     cleanupSubscriber(runner);
-    if (typeof cleanup === 'function') {
-      cleanup();
-    }
+    runCleanup();
   };
 }
