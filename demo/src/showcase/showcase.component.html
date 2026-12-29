@@ -42,21 +42,21 @@
   </div>
 
   <div class="card">
-    <h3>Portals (&lt;yaffa-modal&gt; &amp; &lt;yaffa-tooltip&gt;), Suspense &amp; *defer</h3>
-    <yaffa-tooltip text="Opens a body-portaled modal dialog">
+    <h3>Portals (&lt;modal-dialog&gt; &amp; &lt;tooltip-overlay&gt;), Suspense &amp; *defer</h3>
+    <tooltip-overlay text="Opens a body-portaled modal dialog">
       <button type="button" @click="openModal()">Open Modal</button>
-    </yaffa-tooltip>
+    </tooltip-overlay>
 
-    <yaffa-modal [open]="showModal" title="Yaffa 2.0 Modal" @close="closeModal()">
+    <modal-dialog [open]="showModal" title="Yaffa 2.0 Modal" @close="closeModal()">
       <p>This modal is portaled directly to <code>document.body</code> so it escapes Shadow DOM.</p>
       <button type="button" @click="closeModal()">Close</button>
-    </yaffa-modal>
+    </modal-dialog>
 
     <error-boundary fallback="Recovered from widget error.">
-      <yaffa-suspense [resources]="[demoResource]">
+      <suspense-boundary [resources]="[demoResource]">
         <p slot="fallback">Loading async resource...</p>
         <p *defer="idle">Deferred + Suspense content loaded!</p>
-      </yaffa-suspense>
+      </suspense-boundary>
     </error-boundary>
   </div>
 </section>

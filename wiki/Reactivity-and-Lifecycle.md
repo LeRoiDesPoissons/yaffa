@@ -130,16 +130,16 @@ onChildError(error: unknown) {
 ```
 
 
-## Suspense & Async Boundaries (`<yaffa-suspense>`)
+## Suspense & Async Boundaries (`<suspense-boundary>`)
 
 Coordinate loading and error states across one or more `resource()` handles:
 
 ```html
-<yaffa-suspense [resources]="[userResource, tasksResource]">
+<suspense-boundary [resources]="[userResource, tasksResource]">
   <div slot="fallback">Loading dashboard...</div>
   <div slot="error">Could not load dashboard data.</div>
   <dashboard-panel></dashboard-panel>
-</yaffa-suspense>
+</suspense-boundary>
 ```
 
 

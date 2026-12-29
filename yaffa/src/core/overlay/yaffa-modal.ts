@@ -1,16 +1,16 @@
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
 /**
- * Built-in `<yaffa-modal>` portal element that renders modal content in `document.body`
+ * Built-in `<modal-dialog>` portal element that renders modal content in `document.body`
  * so it escapes Shadow DOM and `overflow: hidden` containers.
  *
  * Supports `[open]`, `[title]`, `[closeOnBackdrop]`, and `@close`.
  *
  * @example
  * ```html
- * <yaffa-modal [open]="showModal" title="Confirm" @close="showModal = false">
+ * <modal-dialog [open]="showModal" title="Confirm" @close="showModal = false">
  *   <p>Are you sure?</p>
- * </yaffa-modal>
+ * </modal-dialog>
  * ```
  */
 export class YaffaModalElement extends SafeHTMLElement {
@@ -152,6 +152,6 @@ export class YaffaModalElement extends SafeHTMLElement {
   }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get('yaffa-modal')) {
-  customElements.define('yaffa-modal', YaffaModalElement);
+if (typeof customElements !== 'undefined' && !customElements.get('modal-dialog')) {
+  customElements.define('modal-dialog', YaffaModalElement);
 }

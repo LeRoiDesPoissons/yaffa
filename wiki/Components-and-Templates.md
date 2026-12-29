@@ -210,18 +210,18 @@ export class HighlightDirective {
 ```
 
 
-## Built-in Modal & Tooltip (`<yaffa-modal>`, `<yaffa-tooltip>`)
+## Built-in Modal & Tooltip (`<modal-dialog>`, `<tooltip-overlay>`)
 
 Both elements portal their overlay UI into `document.body` so they escape Shadow DOM and `overflow: hidden` containers:
 
 ```html
-<yaffa-tooltip text="Opens confirmation dialog">
+<tooltip-overlay text="Opens confirmation dialog">
   <button @click="showModal = true">Delete</button>
-</yaffa-tooltip>
+</tooltip-overlay>
 
-<yaffa-modal [open]="showModal" title="Confirm Delete" @close="showModal = false">
+<modal-dialog [open]="showModal" title="Confirm Delete" @close="showModal = false">
   <p>Are you sure you want to delete this item?</p>
-</yaffa-modal>
+</modal-dialog>
 ```
 
 

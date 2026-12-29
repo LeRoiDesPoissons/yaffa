@@ -4,9 +4,9 @@ import './yaffa-tooltip';
 import type { YaffaModalElement } from './yaffa-modal';
 import type { YaffaTooltipElement } from './yaffa-tooltip';
 
-describe('Built-in <yaffa-modal> and <yaffa-tooltip>', () => {
-  it('<yaffa-modal> portals content to document.body when open and emits close on Escape', () => {
-    const modal = document.createElement('yaffa-modal') as YaffaModalElement;
+describe('Built-in <modal-dialog> and <tooltip-overlay>', () => {
+  it('<modal-dialog> portals content to document.body when open and emits close on Escape', () => {
+    const modal = document.createElement('modal-dialog') as YaffaModalElement;
     modal.modalTitle = 'Delete Item';
     modal.innerHTML = '<p>Confirm deletion?</p>';
     document.body.appendChild(modal);
@@ -29,8 +29,8 @@ describe('Built-in <yaffa-modal> and <yaffa-tooltip>', () => {
     modal.remove();
   });
 
-  it('<yaffa-tooltip> renders floating tooltip in document.body on hover and removes on mouseleave', () => {
-    const tip = document.createElement('yaffa-tooltip') as YaffaTooltipElement;
+  it('<tooltip-overlay> renders floating tooltip in document.body on hover and removes on mouseleave', () => {
+    const tip = document.createElement('tooltip-overlay') as YaffaTooltipElement;
     tip.text = 'Helpful info';
     tip.innerHTML = '<button>Hover me</button>';
     document.body.appendChild(tip);

@@ -10,7 +10,7 @@ Future features and enhancements identified for Yaffa.
 
 ## Core Runtime & Architecture
 - [x] **Error Boundaries (`<error-boundary>` / `@ErrorBoundary`)** — Catch template and lifecycle errors in a subtree and render fallback UI.
-- [x] **Suspense & Async Boundaries (`<yaffa-suspense>`)** — Coordinate loading and error states across multiple `resource()` calls or lazy components.
+- [x] **Suspense & Async Boundaries (`<suspense-boundary>`)** — Coordinate loading and error states across multiple `resource()` calls or lazy components.
 - [x] **Deferred Rendering (`*defer`)** — Defer loading and mounting below-the-fold components until viewport entry, idle time, or interaction.
 - [x] **Direct Fine-Grained DOM Updaters** — Bind `ref()` / `derived()` reads directly to individual text/attribute updaters to bypass component-wide dirty checks.
 - [x] **Component-Scoped DI (`providers` on `@Component`)** — Hierarchical service instances scoped to a component subtree and disposed on unmount.
@@ -27,5 +27,6 @@ Future features and enhancements identified for Yaffa.
 - [ ] **SSR + Declarative Shadow DOM Hydration** — Server-render `<template shadowrootmode="open">` and hydrate client-side without recreating DOM nodes.
 - [ ] **In-Page DevTools Overlay** — Visual component tree, live state editor, route inspector, DI graph, and render profiler powered by `window.__YAFFA__`.
 
-## Router
-- [ ] **build-in websocket support**
+## Router & Data
+- [ ] **build-in websocket support**, next to HttpClient also have a WebsocketClient which handles back-and-forth between a ws server and connected components
+- [ ] **Auto-detect API routes**:

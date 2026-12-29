@@ -1,14 +1,14 @@
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
 /**
- * Built-in `<yaffa-tooltip>` element that renders floating tooltip content in `document.body`
+ * Built-in `<tooltip-overlay>` element that renders floating tooltip content in `document.body`
  * so it escapes Shadow DOM and `overflow: hidden` containers.
  *
  * @example
  * ```html
- * <yaffa-tooltip text="Save changes">
+ * <tooltip-overlay text="Save changes">
  *   <button>Save</button>
- * </yaffa-tooltip>
+ * </tooltip-overlay>
  * ```
  */
 export class YaffaTooltipElement extends SafeHTMLElement {
@@ -68,6 +68,6 @@ export class YaffaTooltipElement extends SafeHTMLElement {
   }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get('yaffa-tooltip')) {
-  customElements.define('yaffa-tooltip', YaffaTooltipElement);
+if (typeof customElements !== 'undefined' && !customElements.get('tooltip-overlay')) {
+  customElements.define('tooltip-overlay', YaffaTooltipElement);
 }

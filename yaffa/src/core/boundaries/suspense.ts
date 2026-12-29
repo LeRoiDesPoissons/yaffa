@@ -4,16 +4,16 @@ import type { ResourceState } from '../reactivity/types';
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
 /**
- * Built-in `<yaffa-suspense>` async boundary that coordinates loading and error states
+ * Built-in `<suspense-boundary>` async boundary that coordinates loading and error states
  * across one or more `resource()` handles (or explicit `[loading]` / `[error]` flags).
  *
  * @example
  * ```html
- * <yaffa-suspense [resources]="[userResource, tasksResource]">
+ * <suspense-boundary [resources]="[userResource, tasksResource]">
  *   <div slot="fallback">Loading dashboard...</div>
  *   <div slot="error">Failed to load data.</div>
  *   <dashboard-view></dashboard-view>
- * </yaffa-suspense>
+ * </suspense-boundary>
  * ```
  */
 export class YaffaSuspenseElement extends SafeHTMLElement {
@@ -131,6 +131,6 @@ export class YaffaSuspenseElement extends SafeHTMLElement {
   }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get('yaffa-suspense')) {
-  customElements.define('yaffa-suspense', YaffaSuspenseElement);
+if (typeof customElements !== 'undefined' && !customElements.get('suspense-boundary')) {
+  customElements.define('suspense-boundary', YaffaSuspenseElement);
 }

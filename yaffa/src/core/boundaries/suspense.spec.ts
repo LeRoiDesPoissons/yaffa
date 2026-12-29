@@ -3,12 +3,12 @@ import { resource } from '../reactivity/resource';
 import './suspense';
 import type { YaffaSuspenseElement } from './suspense';
 
-describe('<yaffa-suspense>', () => {
+describe('<suspense-boundary>', () => {
   it('shows fallback while resources are loading and reveals content once resolved', async () => {
     let resolveFn!: (v: string) => void;
     const res = resource(() => new Promise<string>(r => { resolveFn = r; }));
 
-    const suspense = document.createElement('yaffa-suspense') as YaffaSuspenseElement;
+    const suspense = document.createElement('suspense-boundary') as YaffaSuspenseElement;
     suspense.resources = [res];
     document.body.appendChild(suspense);
 
@@ -25,7 +25,7 @@ describe('<yaffa-suspense>', () => {
 
   it('shows error slot when a resource rejects', async () => {
     const res = resource(() => Promise.reject(new Error('Network down')));
-    const suspense = document.createElement('yaffa-suspense') as YaffaSuspenseElement;
+    const suspense = document.createElement('suspense-boundary') as YaffaSuspenseElement;
     suspense.resources = [res];
     document.body.appendChild(suspense);
 
