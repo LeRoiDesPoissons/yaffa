@@ -1,11 +1,12 @@
-import { Action, Dispatch, Middleware } from "../types";
+import { Middleware } from "../types";
 
-export const effectActionMiddleware: Middleware<unknown, Action> =
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const effectActionMiddleware: Middleware<any, any> =
   ({ dispatch, getState }) =>
   next =>
   action => {
     if (typeof action === 'function') {
-      return (action as (d: Dispatch<unknown, Action>, g: () => unknown) => unknown)(
+      return (action as (d: typeof dispatch, g: typeof getState) => unknown)(
         dispatch,
         getState
       );

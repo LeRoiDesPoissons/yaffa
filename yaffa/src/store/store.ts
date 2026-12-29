@@ -1,15 +1,19 @@
 import { Action, ConnectableComponent, Dispatch, Listener, Reducer, Middleware, EffectAction, NextDispatch } from "./types";
 
+const elementCleanups = new WeakMap<object, Set<() => void>>();
+
 /**
  * Redux-style predictable state container with middleware support and automatic component updates.
- *
- * @typeParam S State shape.
- * @typeParam A Action union type.
  */
 export class Store<S, A extends Action = Action> {
   private state: S;
   private listeners = new Set<Listener<S>>();
-  private dispatchFn: NextDispatch;
+  private isDispatching = false;
+  private isNotifying = false;
+  private notifyPending = false;
+  private dispatchFn: NextDispatch = () => {
+    throw new Error('[yaffa/store] Dispatching while constructing middleware is not allowed.');
+  };
 
   constructor(
     private reducer: Reducer<S, A>,
@@ -19,14 +23,49 @@ export class Store<S, A extends Action = Action> {
     this.state = initialState;
 
     const baseDispatch: NextDispatch = (action: unknown) => {
-      const prevState = this.state;
-      const nextState = this.reducer(prevState, action as A);
+      if (typeof action === 'function') {
+        throw new Error('[yaffa/store] Function action dispatched without effectActionMiddleware.');
+      }
+      if (this.isDispatching) {
+        throw new Error('[yaffa/store] Reducers may not dispatch actions.');
+      }
 
-      if (nextState !== prevState) {
+      const prevState = this.state;
+      let nextState: S;
+      this.isDispatching = true;
+      try {
+        nextState = this.reducer(prevState, action as A);
+      } finally {
+        this.isDispatching = false;
+      }
+
+      if (!Object.is(nextState, prevState)) {
         this.state = nextState;
-        const snapshot = Array.from(this.listeners);
-        for (const listener of snapshot) {
-          listener(nextState, prevState);
+        if (this.isNotifying) {
+          this.notifyPending = true;
+          return;
+        }
+        this.isNotifying = true;
+        try {
+          let notifyPrev = prevState;
+          let guard = 0;
+          do {
+            this.notifyPending = false;
+            const current = this.state;
+            const snapshot = Array.from(this.listeners);
+            for (const listener of snapshot) {
+              if (!this.listeners.has(listener)) continue;
+              try {
+                listener(current, notifyPrev);
+              } catch (err) {
+                console.error('[yaffa/store] Subscriber error:', err);
+              }
+            }
+            notifyPrev = current;
+            guard++;
+          } while (this.notifyPending && guard < 100);
+        } finally {
+          this.isNotifying = false;
         }
       }
     };
@@ -61,7 +100,7 @@ export class Store<S, A extends Action = Action> {
 
     return this.subscribe(nextState => {
       const nextSlice = selector(nextState);
-      if (nextSlice !== currentSlice) {
+      if (!Object.is(nextSlice, currentSlice)) {
         currentSlice = nextSlice;
         callback(nextSlice);
       }
@@ -83,14 +122,29 @@ export class Store<S, A extends Action = Action> {
 
     if (typeof target.__registerCleanup === 'function') {
       target.__registerCleanup(unsubscribe);
-    } else if (typeof target.disconnectedCallback === 'function') {
-      const origDisconnected = target.disconnectedCallback.bind(target);
-      target.disconnectedCallback = () => {
-        unsubscribe();
-        origDisconnected();
-      };
+      return unsubscribe;
     }
 
-    return unsubscribe;
+    let set = elementCleanups.get(target);
+    if (!set) {
+      set = new Set();
+      elementCleanups.set(target, set);
+      const origDisconnected =
+        typeof target.disconnectedCallback === 'function'
+          ? target.disconnectedCallback.bind(target)
+          : undefined;
+      target.disconnectedCallback = () => {
+        const cleanups = Array.from(set!);
+        set!.clear();
+        cleanups.forEach(fn => fn());
+        origDisconnected?.();
+      };
+    }
+    set.add(unsubscribe);
+
+    return () => {
+      set?.delete(unsubscribe);
+      unsubscribe();
+    };
   }
 }

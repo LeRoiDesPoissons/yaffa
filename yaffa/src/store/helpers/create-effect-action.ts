@@ -15,15 +15,16 @@ export function createEffectAction<Arg, Returned, S = unknown>(
   const creator = (arg: Arg): EffectAction<Promise<Returned>, S> => {
     return async (dispatch, getState) => {
       dispatch({ type: pendingType, payload: arg });
+      let result: Returned;
       try {
-        const result = await payloadCreator(arg, { getState, dispatch });
-        dispatch({ type: fulfilledType, payload: result });
-        return result;
+        result = await payloadCreator(arg, { getState, dispatch });
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         dispatch({ type: rejectedType, payload: message });
         throw err;
       }
+      dispatch({ type: fulfilledType, payload: result });
+      return result;
     };
   };
 
