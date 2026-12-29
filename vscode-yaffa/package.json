@@ -1,0 +1,36 @@
+{
+  "name": "vscode-yaffa",
+  "displayName": "YAFFA Language Support",
+  "description": "TypeScript IntelliSense, JSDoc hover tooltips, Go-to-Definition, route completion, and live template diagnostics for YAFFA .component.html templates.",
+  "version": "1.0.0",
+  "publisher": "leroidespoissons",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "activationEvents": [
+    "onLanguage:html"
+  ],
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --minify --outfile=dist/extension.cjs --external:vscode",
+    "test": "vitest run",
+    "package": "yarn build && vsce package --no-dependencies --allow-missing-repository -o ../yaffa/ide/vscode-yaffa.vsix"
+  },
+  "dependencies": {
+    "@typescript/typescript6": "6.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/vscode": "1.96.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

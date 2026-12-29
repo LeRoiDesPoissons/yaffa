@@ -18,3 +18,4 @@
 **Tooling**
 - [[Testing]]
 - [[CLI-and-Vite-Plugin|CLI & Vite Plugin]]
+- [[IDE-Support|IDE Support & LSP]]
