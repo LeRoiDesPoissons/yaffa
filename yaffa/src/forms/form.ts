@@ -5,6 +5,7 @@ import { FieldsMap, FormValue } from "./types";
  */
 export class Form<T extends FieldsMap = FieldsMap> {
   private _listeners = new Set<(val: FormValue<T>) => void>();
+  public submitted = false;
 
   constructor(public readonly controls: T) {
     for (const ctrl of Object.values(controls)) {
@@ -38,6 +39,27 @@ export class Form<T extends FieldsMap = FieldsMap> {
     return Object.values(this.controls).some(c => c.touched);
   }
 
+  public get pending(): boolean {
+    return Object.values(this.controls).some(c => 'pending' in c && Boolean((c as { pending?: boolean }).pending));
+  }
+
+  public markAsSubmitted() {
+    this.submitted = true;
+    this.markAllAsTouched();
+    this._listeners.forEach(fn => fn(this.value));
+  }
+
+  public async validateAsync(): Promise<boolean> {
+    const results = await Promise.all(
+      Object.values(this.controls).map(c =>
+        'validateAsync' in c && typeof (c as { validateAsync?: () => Promise<boolean> }).validateAsync === 'function'
+          ? (c as { validateAsync: () => Promise<boolean> }).validateAsync()
+          : Promise.resolve(c.valid)
+      )
+    );
+    return results.every(Boolean);
+  }
+
   public get<K extends keyof T>(name: K): T[K] {
     return this.controls[name];
   }
@@ -49,6 +71,7 @@ export class Form<T extends FieldsMap = FieldsMap> {
 
   /** Resets all controls to their initial values (or provided overrides) and clears dirty/touched flags. */
   public reset(values: Partial<FormValue<T>> = {}) {
+    this.submitted = false;
     const record = values as Record<string, never>;
     for (const [key, ctrl] of Object.entries(this.controls)) {
       if (key in values) {

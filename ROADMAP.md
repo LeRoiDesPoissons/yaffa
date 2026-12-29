@@ -17,7 +17,7 @@ Future features and enhancements identified for Yaffa.
 - [x] **Built-in i18n** — Locale-aware `date`, `currency`, `number`, and `translate` pipes with reactive locale switching.
 
 ## Forms, Router & Data
-- [ ] **Forms**: Async validators, `FormArray`, `touched`/`dirty`/`submitted` states, and Zod/Valibot schema adapters.
+- [x] **Forms**: Async validators, `FormArray`, `touched`/`dirty`/`submitted` states, and Zod/Valibot schema adapters.
 - [ ] **Router**: Route-level error/loading boundaries, typed query param schemas, and `<router-link prefetch="hover">`.
 - [ ] **HTTP / `resource()`**: In-flight GET deduplication, stale-while-revalidate caching, and automatic `AbortController` cancellation on unmount.
 
