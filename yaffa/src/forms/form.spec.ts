@@ -70,21 +70,64 @@ describe('Form & FormField', () => {
   it('passes { http, signal } context to async validators and aborts stale runs', async () => {
     let capturedSignal: AbortSignal | undefined;
     let hasHttp = false;
+    let resolveRun!: (v: null) => void;
     const field = new FormField('alice', [], [
       async (_val, { http, signal }) => {
         hasHttp = typeof http.get === 'function';
         capturedSignal = signal;
-        return null;
+        return new Promise<null>(r => {
+          resolveRun = r;
+        });
       }
     ]);
 
-    expect(await field.validateAsync()).toBe(true);
+    const pendingRun = field.validateAsync();
     expect(hasHttp).toBe(true);
     expect(capturedSignal).toBeInstanceOf(AbortSignal);
     expect(capturedSignal?.aborted).toBe(false);
 
-    // Calling reset() aborts the signal
+    // Calling reset() while in-flight aborts the signal
     field.reset();
     expect(capturedSignal?.aborted).toBe(true);
+    resolveRun(null);
+    await pendingRun;
+  });
+
+  it('invalidates stale validateAsync on setValue, supports nested Form, pending invalid, FormArray dirty, and validator edge cases', async () => {
+    let resolveOld!: (e: { taken: true } | null) => void;
+    const name = new FormField('valid-name', [Validators.minLength(5)], [
+      () => new Promise(r => { resolveOld = r; })
+    ]);
+    const p = name.validateAsync();
+    const form = new Form({ name });
+    expect(form.pending).toBe(true);
+    expect(form.invalid).toBe(false);
+
+    name.setValue('no');
+    resolveOld(null);
+    await p;
+    expect(name.errors).toHaveProperty('minLength');
+    expect(name.valid).toBe(false);
+
+    // Nested Form + FormArray markAsSubmitted does not throw
+    const nested = new Form({ city: new FormField('') });
+    const tags = new FormArray([new FormField('a')]);
+    const parent = new Form({ address: nested, tags });
+    expect(tags.dirty).toBe(false);
+    tags.push(new FormField('b'));
+    expect(tags.dirty).toBe(true);
+    tags.removeAt(-1);
+    expect(tags.length).toBe(2);
+    parent.markAsSubmitted();
+    expect(nested.touched).toBe(true);
+    parent.destroy();
+
+    // Validator edge cases
+    const gPattern = Validators.pattern(/^[a-z]+$/g);
+    expect(gPattern('abc')).toBeNull();
+    expect(gPattern('def')).toBeNull();
+    expect(Validators.required(NaN)).toEqual({ required: true });
+    expect(Validators.minLength(3)(['alpha'])).toHaveProperty('minLength');
+    expect(Validators.email('user@domain..com')).toEqual({ email: true });
   });
 });

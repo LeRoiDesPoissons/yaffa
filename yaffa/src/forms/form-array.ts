@@ -2,114 +2,144 @@ import { FormField } from './form-field';
 import { Form } from './form';
 import { FieldsMap } from './types';
 
-export type ArrayControl<T = any> = FormField<T> | Form<FieldsMap>;
+export type ArrayControl<T = any> = FormField<T> | Form<FieldsMap> | FormArray<any>;
+
+interface ArrayEntry<C extends ArrayControl> {
+  control: C;
+  unsub: () => void;
+}
 
 /**
- * Dynamic array of {@link FormField} or nested {@link Form} controls with combined
- * `value`, `valid`, `dirty`, `touched`, and `pending` state.
- *
- * @example
- * ```ts
- * const tags = new FormArray([new FormField('yaffa'), new FormField('web')]);
- * tags.push(new FormField('ts'));
- * tags.removeAt(0);
- * ```
+ * Dynamic array of {@link FormField}, nested {@link Form}, or nested `FormArray` controls with combined
+ * `value`, `valid`, `invalid`, `dirty`, `touched`, and `pending` state.
  */
 export class FormArray<C extends ArrayControl = FormField<any>> {
-  private _controls: C[] = [];
-  private _unsubs = new Map<C, () => void>();
+  private _entries: ArrayEntry<C>[] = [];
   private _listeners = new Set<(val: unknown[]) => void>();
+  private _dirty = false;
+  private _batching = false;
 
   constructor(controls: C[] = []) {
-    controls.forEach(c => this.push(c));
+    controls.forEach(c => this.insertInternal(this._entries.length, c));
+    this._dirty = false;
   }
 
   public get controls(): readonly C[] {
-    return this._controls;
+    return this._entries.map(e => e.control);
   }
 
   public get length(): number {
-    return this._controls.length;
+    return this._entries.length;
   }
 
   public get value(): unknown[] {
-    return this._controls.map(c => c.value);
+    return this._entries.map(e => e.control.value);
   }
 
   public get valid(): boolean {
-    return this._controls.every(c => c.valid);
+    return this._entries.every(e => e.control.valid);
   }
 
   public get invalid(): boolean {
-    return !this.valid;
+    return this._entries.some(e => e.control.invalid);
   }
 
   public get dirty(): boolean {
-    return this._controls.some(c => c.dirty);
+    return this._dirty || this._entries.some(e => e.control.dirty);
   }
 
   public get touched(): boolean {
-    return this._controls.some(c => c.touched);
+    return this._entries.some(e => e.control.touched);
   }
 
   public get pending(): boolean {
-    return this._controls.some(c => c.pending);
+    return this._entries.some(e => e.control.pending);
   }
 
   public at(index: number): C | undefined {
-    return this._controls[index];
+    return this._entries[index]?.control;
+  }
+
+  private insertInternal(index: number, control: C): void {
+    const unsub = control.onChange(() => {
+      if (!this._batching) this.notify();
+    });
+    this._entries.splice(index, 0, { control, unsub });
   }
 
   public push(control: C): void {
-    this._controls.push(control);
-    const unsub = control.onChange(() => this.notify());
-    this._unsubs.set(control, unsub);
+    this._dirty = true;
+    this.insertInternal(this._entries.length, control);
     this.notify();
   }
 
   public insert(index: number, control: C): void {
-    this._controls.splice(index, 0, control);
-    const unsub = control.onChange(() => this.notify());
-    this._unsubs.set(control, unsub);
+    const clamped = Math.max(0, Math.min(index, this._entries.length));
+    this._dirty = true;
+    this.insertInternal(clamped, control);
     this.notify();
   }
 
   public removeAt(index: number): void {
-    const [removed] = this._controls.splice(index, 1);
+    if (index < 0 || index >= this._entries.length) return;
+    const [removed] = this._entries.splice(index, 1);
     if (removed) {
-      this._unsubs.get(removed)?.();
-      this._unsubs.delete(removed);
+      this._dirty = true;
+      removed.unsub();
       this.notify();
     }
   }
 
   public clear(): void {
-    for (const unsub of this._unsubs.values()) unsub();
-    this._unsubs.clear();
-    this._controls = [];
+    if (this._entries.length === 0) return;
+    this._dirty = true;
+    for (const entry of this._entries) entry.unsub();
+    this._entries = [];
     this.notify();
   }
 
+  public markAsTouched(): void {
+    this.markAllAsTouched();
+  }
+
   public markAllAsTouched(): void {
-    for (const c of this._controls) {
-      if ('markAllAsTouched' in c) c.markAllAsTouched();
-      else c.markAsTouched();
+    this._batching = true;
+    try {
+      for (const { control } of this._entries) {
+        if ('markAllAsTouched' in control) control.markAllAsTouched();
+        else control.markAsTouched();
+      }
+    } finally {
+      this._batching = false;
     }
+    this.notify();
   }
 
   public async validateAsync(): Promise<boolean> {
-    const results = await Promise.all(this._controls.map(c => c.validateAsync()));
+    const results = await Promise.all(this._entries.map(e => e.control.validateAsync()));
     return results.every(Boolean);
   }
 
   public reset(): void {
-    this._controls.forEach(c => c.reset());
+    this._dirty = false;
+    this._batching = true;
+    try {
+      this._entries.forEach(e => e.control.reset());
+    } finally {
+      this._batching = false;
+    }
     this.notify();
   }
 
   public onChange(fn: (val: unknown[]) => void): () => void {
     this._listeners.add(fn);
     return () => this._listeners.delete(fn);
+  }
+
+  public destroy(): void {
+    for (const entry of this._entries) entry.unsub();
+    this._entries = [];
+    this._listeners.clear();
   }
 
   private notify(): void {

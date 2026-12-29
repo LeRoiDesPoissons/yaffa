@@ -5,7 +5,7 @@ import { ValidatorFn, ValidationErrors } from "./types";
 export interface AsyncValidatorContext {
   /** Shared `HttpClient` instance resolved from the Yaffa `Injector`. */
   http: HttpClient;
-  /** `AbortSignal` automatically aborted if a newer validation run starts or the field resets. */
+  /** `AbortSignal` automatically aborted if a newer validation run starts, value changes, or the field resets. */
   signal: AbortSignal;
 }
 
@@ -64,13 +64,18 @@ export class FormField<T = unknown> {
   public async validateAsync(): Promise<boolean> {
     this._asyncAbort?.abort();
     this._asyncAbort = null;
+    const runId = ++this._asyncRunId;
+    const wasPending = this.pending;
     this.validate();
+
     if (this.errors !== null || this._asyncValidators.length === 0) {
       this.pending = false;
+      if (wasPending) {
+        this._listeners.forEach(fn => fn(this._value));
+      }
       return this.valid;
     }
 
-    const runId = ++this._asyncRunId;
     const controller = new AbortController();
     this._asyncAbort = controller;
     const ctx: AsyncValidatorContext = {
@@ -97,6 +102,7 @@ export class FormField<T = unknown> {
       this.errors = { asyncError: err instanceof Error ? err.message : String(err) };
     } finally {
       if (runId === this._asyncRunId) {
+        this._asyncAbort = null;
         this.pending = false;
         this._listeners.forEach(fn => fn(this._value));
       }
@@ -104,9 +110,13 @@ export class FormField<T = unknown> {
     return this.valid;
   }
 
-  /** Updates the field value, marks it dirty, re-runs validators, and notifies listeners. */
+  /** Updates the field value, aborts stale async validation, marks it dirty, re-runs sync validators, and notifies listeners. */
   public setValue(next: T, emitEvent = true) {
     if (!Object.is(this._value, next)) {
+      this._asyncAbort?.abort();
+      this._asyncAbort = null;
+      this._asyncRunId++;
+      this.pending = false;
       this._value = next;
       this.dirty = true;
       this.validate();
