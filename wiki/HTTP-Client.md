@@ -154,3 +154,26 @@ HttpModule.forRoot({
 ```
 
 Feature modules can register a pre-scoped client with extra middlewares via `HttpModule.forFeature({ path: '/users', token: USERS_HTTP, middlewares: [apiKeyAuth('key')] })`, and individual requests support `onUploadProgress` and `onDownloadProgress` callbacks.
+
+
+## Auth Strategies (`jwtAuth`, `oauth2Auth`, `cookieSessionAuth`)
+
+Yaffa provides ready-to-use auth strategies in `@leroidespoissons/yaffa/http`:
+
+- **`jwtAuth({ getToken, storageKey, refreshToken, skewSeconds })`** — Reads a JWT, checks `isJwtExpired(token, skewSeconds)` before sending, proactively refreshes (deduplicated) if expired, and attaches `Authorization: Bearer <token>`.
+- **`oauth2Auth({ getAccessToken, refreshAccessToken, onAuthFailure })`** — Returns `{ requestMiddleware, responseMiddleware }` combining Bearer attachment with deduplicated `401` refresh-and-replay.
+- **`cookieSessionAuth({ cookieName, headerName })`** — Cookie-based session XSRF protection (`XSRF-TOKEN` → `X-XSRF-TOKEN`).
+- **`bearerAuth`**, **`basicAuth`**, **`apiKeyAuth`**, **`decodeJwtPayload(token)`**, **`isJwtExpired(token, skewSeconds?)`**.
+
+```ts
+HttpModule.forRoot({
+  baseUrl: '/api',
+  middlewares: [
+    jwtAuth({
+      storageKey: 'access_token',
+      skewSeconds: 30,
+      refreshToken: () => Injector.resolve(AuthService).refresh(),
+    }),
+  ],
+});
+```
