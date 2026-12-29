@@ -75,6 +75,7 @@ export class HttpClient {
   private trackedFlights = new Set<InFlightEntry>();
   private apiSchema: OpenApiDocument | null = null;
   private schemaValidationMode: ApiSchemaValidationMode = 'strict';
+  private schemaReadyPromise: Promise<OpenApiDocument | null> | null = null;
 
   /**
    * Registers an OpenAPI 3.x JSON schema for runtime request/response validation.
@@ -83,6 +84,42 @@ export class HttpClient {
   public useSchema(doc: OpenApiDocument | null, options: { mode?: ApiSchemaValidationMode } = {}): void {
     this.apiSchema = doc;
     this.schemaValidationMode = options.mode ?? 'strict';
+    this.schemaReadyPromise = null;
+  }
+
+  /**
+   * Fetches an OpenAPI 3.x JSON schema from a remote or relative URL (e.g. `'/api/openapi.json'`)
+   * and enables runtime validation once loaded. Subsequent requests automatically await the schema load.
+   */
+  public useSchemaFromUrl(
+    schemaUrl: string,
+    options: { mode?: ApiSchemaValidationMode } = {}
+  ): Promise<OpenApiDocument | null> {
+    this.schemaValidationMode = options.mode ?? 'strict';
+    const resolvedUrl = /^https?:\/\//i.test(schemaUrl)
+      ? schemaUrl
+      : this.baseUrl && !schemaUrl.startsWith(this.baseUrl)
+        ? `${this.baseUrl}${schemaUrl.startsWith('/') ? schemaUrl : `/${schemaUrl}`}`
+        : schemaUrl;
+
+    const loadPromise = (async (): Promise<OpenApiDocument | null> => {
+      try {
+        const res = await fetch(resolvedUrl, { headers: { Accept: 'application/json' } });
+        if (!res.ok) {
+          console.warn(`[yaffa/http] Failed to fetch OpenAPI schema from ${resolvedUrl}: HTTP ${res.status}`);
+          return null;
+        }
+        const doc = (await res.json()) as OpenApiDocument;
+        this.apiSchema = doc;
+        return doc;
+      } catch (err) {
+        console.warn(`[yaffa/http] Failed to fetch OpenAPI schema from ${resolvedUrl}:`, err);
+        return null;
+      }
+    })();
+
+    this.schemaReadyPromise = loadPromise;
+    return loadPromise;
   }
 
   /** Configures a default `baseUrl` and/or default request `headers` for all requests. */
@@ -445,6 +482,10 @@ export class HttpClient {
     }
 
     const fullUrl = this.buildUrl(config.url, config.params);
+
+    if (this.schemaReadyPromise && !this.apiSchema) {
+      await this.schemaReadyPromise;
+    }
 
     const matchedOp =
       this.apiSchema && this.schemaValidationMode !== 'off'

@@ -81,8 +81,9 @@ export function runCli(argv = process.argv) {
   } else if (command === 'routes') {
     runRoutes();
   } else if (command === 'api:sync') {
-    const ok = runApiSync(arg1);
-    if (!ok) process.exit(1);
+    runApiSync(arg1).then(ok => {
+      if (!ok) process.exit(1);
+    });
   } else if (command === 'setup-ide') {
     const ok = runSetupIde({ silent, editor });
     if (!ok) process.exit(1);

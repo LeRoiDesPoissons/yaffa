@@ -3,20 +3,31 @@ import path from 'node:path';
 import { generateApiTypesFromOpenApi, OpenApiDocument } from '../http/schema/openapi-schema';
 
 /**
- * Generates `src/yaffa-api.d.ts` from an OpenAPI 3.x JSON schema file.
+ * Generates `src/yaffa-api.d.ts` from a local OpenAPI 3.x JSON file or a remote HTTP(S) URL.
  */
-export function runApiSync(schemaPath?: string, rootDir = process.cwd()): boolean {
-  if (!schemaPath) {
-    console.error('Usage: yaffa api:sync <path-to-openapi.json>');
-    return false;
-  }
-  const absSchema = path.resolve(rootDir, schemaPath);
-  if (!fs.existsSync(absSchema)) {
-    console.error(`[yaffa api:sync] Schema file not found: ${absSchema}`);
+export async function runApiSync(schemaSource?: string, rootDir = process.cwd()): Promise<boolean> {
+  if (!schemaSource) {
+    console.error('Usage: yaffa api:sync <path-or-url-to-openapi.json>');
     return false;
   }
 
-  const doc = JSON.parse(fs.readFileSync(absSchema, 'utf-8')) as OpenApiDocument;
+  let doc: OpenApiDocument;
+  if (/^https?:\/\//i.test(schemaSource)) {
+    const res = await fetch(schemaSource, { headers: { Accept: 'application/json' } });
+    if (!res.ok) {
+      console.error(`[yaffa api:sync] Failed to fetch schema from ${schemaSource}: HTTP ${res.status}`);
+      return false;
+    }
+    doc = (await res.json()) as OpenApiDocument;
+  } else {
+    const absSchema = path.resolve(rootDir, schemaSource);
+    if (!fs.existsSync(absSchema)) {
+      console.error(`[yaffa api:sync] Schema file not found: ${absSchema}`);
+      return false;
+    }
+    doc = JSON.parse(fs.readFileSync(absSchema, 'utf-8')) as OpenApiDocument;
+  }
+
   const dts = generateApiTypesFromOpenApi(doc);
   const outPath = path.resolve(rootDir, 'src', 'yaffa-api.d.ts');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });

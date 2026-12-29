@@ -160,4 +160,66 @@ describe('HttpModule.forRoot & WebSocketModule.forRoot with path/channel scoping
     });
     expect(received).toEqual([{ text: 'hi back' }]);
   });
+
+  it('fetches OpenAPI schema dynamically from schemaUrl in HttpModule.forRoot', async () => {
+    const schema: OpenApiDocument = {
+      openapi: '3.0.3',
+      paths: {
+        '/api/items/{id}': {
+          get: {
+            responses: {
+              '200': {
+                content: {
+                  'application/json': {
+                    schema: {
+                      type: 'object',
+                      required: ['id', 'title'],
+                      properties: { id: { type: 'string' }, title: { type: 'string' } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === '/api/openapi.json') {
+        return Promise.resolve(
+          new Response(JSON.stringify(schema), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ id: '1' /* missing required title */ }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    @Module({
+      imports: [
+        HttpModule.forRoot({
+          baseUrl: '/api',
+          schemaUrl: '/api/openapi.json',
+          schemaMode: 'strict',
+        }),
+      ],
+    })
+    class AppModule {}
+
+    registerModule(AppModule);
+    const itemsApi = Injector.resolve(HttpClient).scope('/items');
+
+    await expect(itemsApi.get('/1')).rejects.toThrow(/validation failed/i);
+    expect(fetchMock).toHaveBeenCalledWith('/api/openapi.json', expect.anything());
+
+    vi.unstubAllGlobals();
+  });
 });

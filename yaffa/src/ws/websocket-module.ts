@@ -33,6 +33,8 @@ export interface WebSocketModuleConfig extends WebSocketConnectOptions {
   url: string;
   /** Optional OpenAPI 3.x document containing `x-yaffa-ws` channel definitions. */
   schema?: OpenApiDocument;
+  /** Optional URL from which to fetch the OpenAPI 3.x JSON spec at runtime (e.g. `'/api/openapi.json'`). */
+  schemaUrl?: string;
   /** Runtime validation mode for WebSocket payloads (defaults to `'strict'`). */
   schemaMode?: ApiSchemaValidationMode;
   /** Whether to immediately open the WebSocket connection on creation (defaults to `false`). */
@@ -96,10 +98,19 @@ export class WebSocketModule {
         {
           provide: WebSocketClient,
           useFactory: () => {
-            const { url, schema, schemaMode, autoConnect, ...connectOpts } = config;
+            const { url, schema, schemaUrl, schemaMode, autoConnect, ...connectOpts } = config;
             const client = new WebSocketClient();
             if (schema) {
               client.setSchemaValidator(createWsSchemaValidator(schema, schemaMode ?? 'strict'));
+            } else if (schemaUrl && typeof fetch !== 'undefined') {
+              void fetch(schemaUrl, { headers: { Accept: 'application/json' } })
+                .then(res => (res.ok ? (res.json() as Promise<OpenApiDocument>) : null))
+                .then(doc => {
+                  if (doc) client.setSchemaValidator(createWsSchemaValidator(doc, schemaMode ?? 'strict'));
+                })
+                .catch(err => {
+                  console.warn(`[yaffa/ws] Failed to fetch OpenAPI schema from ${schemaUrl}:`, err);
+                });
             }
             if (autoConnect) {
               client.connect(url, connectOpts);

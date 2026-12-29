@@ -37,7 +37,9 @@ export interface HttpModuleConfig {
   headers?: Record<string, string>;
   /** OpenAPI 3.x document used for runtime request/response validation. */
   schema?: OpenApiDocument;
-  /** Validation mode when `schema` is provided (defaults to `'strict'`). */
+  /** URL from which to fetch the OpenAPI 3.x JSON spec at runtime (e.g. `'/api/openapi.json'`). */
+  schemaUrl?: string;
+  /** Validation mode when `schema` or `schemaUrl` is provided (defaults to `'strict'`). */
   schemaMode?: ApiSchemaValidationMode;
 }
 
@@ -113,6 +115,8 @@ export class HttpModule {
             });
             if (config.schema) {
               client.useSchema(config.schema, { mode: config.schemaMode ?? 'strict' });
+            } else if (config.schemaUrl) {
+              void client.useSchemaFromUrl(config.schemaUrl, { mode: config.schemaMode ?? 'strict' });
             }
             return client;
           },
