@@ -33,6 +33,8 @@ export class RouterService {
   private isStarted = false;
   private navigationId = 0;
   private currentRef = ref<RouteSnapshot>({ path: '/', params: {}, query: {}, data: {} });
+  private loadingRef = ref<boolean>(false);
+  private errorRef = ref<unknown>(null);
 
   /** Reactive snapshot of the current route (`path`, `params`, `query`, `data`). */
   public get current(): RouteSnapshot {
@@ -43,12 +45,25 @@ export class RouterService {
     this.currentRef.set(next);
   }
 
+  /** Reactive loading flag (`true` while async route loaders or resolvers are running). */
+  public get loading(): boolean {
+    return this.loadingRef();
+  }
+
+  /** Reactive error from the last failed navigation (`null` when healthy). */
+  public get error(): unknown {
+    return this.errorRef();
+  }
+
   /** Clears all registered routes and resets active navigation state (used by `TestHarness.reset()`). */
   public reset(): void {
     this.routes = [];
     this.activeChain = [];
     this.navigationId = 0;
+    this.prefetchedPaths.clear();
     this.currentRef.set({ path: '/', params: {}, query: {}, data: {} });
+    this.loadingRef.set(false);
+    this.errorRef.set(null);
   }
 
   /** Subscribes to route snapshot changes; immediately invokes `listener` with the current snapshot. */
@@ -226,40 +241,73 @@ export class RouterService {
     const mergedParams = chain.reduce((acc, lvl) => ({ ...acc, ...lvl.params }), {});
     const snapshot: RouteSnapshot = { path: pathname, params: mergedParams, query, data: {} };
 
-    for (const level of chain) {
-      if (level.route.canActivate) {
-        const verdict = await level.route.canActivate(snapshot);
-        if (navId !== this.navigationId) return;
-        if (verdict === false) return;
-        if (typeof verdict === 'string') {
-          await this.resolveLocation({
-            targetUrl: verdict,
-            historyMode: 'replace',
-            scrollToTop
-          });
+    const hasAsyncWork = chain.some(
+      lvl => Boolean(lvl.route.canActivate || lvl.route.loadComponent || lvl.route.loadModule || lvl.route.resolve)
+    );
+    if (hasAsyncWork) {
+      this.loadingRef.set(true);
+      this.errorRef.set(null);
+      chain.forEach((lvl, depth) => {
+        if (lvl.route.loadingComponent) {
+          this.renderTagIntoDepth(depth, lvl.route.loadingComponent, {});
+        }
+      });
+    }
+
+    try {
+      for (const level of chain) {
+        if (level.route.canActivate) {
+          const verdict = await level.route.canActivate(snapshot);
+          if (navId !== this.navigationId) return;
+          if (verdict === false) {
+            this.loadingRef.set(false);
+            return;
+          }
+          if (typeof verdict === 'string') {
+            this.loadingRef.set(false);
+            await this.resolveLocation({
+              targetUrl: verdict,
+              historyMode: 'replace',
+              scrollToTop
+            });
+            return;
+          }
+        }
+        if (level.route.loadComponent) {
+          const loaded = await level.route.loadComponent();
+          if (navId !== this.navigationId) return;
+          if (!level.route.component && loaded) {
+            if (typeof loaded === 'function' || typeof loaded === 'string') {
+              level.route.component = loaded as Constructor | string;
+            } else if (typeof loaded === 'object' && 'default' in (loaded as Record<string, unknown>)) {
+              level.route.component = (loaded as { default: Constructor | string }).default;
+            }
+          }
+        }
+        if (level.route.resolve) {
+          const resolvedData: Record<string, unknown> = {};
+          for (const [key, resolver] of Object.entries(level.route.resolve)) {
+            resolvedData[key] = await resolver(snapshot);
+            if (navId !== this.navigationId) return;
+          }
+          snapshot.data = { ...snapshot.data, ...resolvedData };
+        }
+      }
+    } catch (err: unknown) {
+      if (navId !== this.navigationId) return;
+      this.loadingRef.set(false);
+      this.errorRef.set(err);
+      for (let d = chain.length - 1; d >= 0; d--) {
+        if (chain[d].route.errorComponent) {
+          this.renderTagIntoDepth(d, chain[d].route.errorComponent!, { error: err });
           return;
         }
       }
-      if (level.route.loadComponent) {
-        const loaded = await level.route.loadComponent();
-        if (navId !== this.navigationId) return;
-        if (!level.route.component && loaded) {
-          if (typeof loaded === 'function' || typeof loaded === 'string') {
-            level.route.component = loaded as Constructor | string;
-          } else if (typeof loaded === 'object' && 'default' in (loaded as Record<string, unknown>)) {
-            level.route.component = (loaded as { default: Constructor | string }).default;
-          }
-        }
-      }
-      if (level.route.resolve) {
-        const resolvedData: Record<string, unknown> = {};
-        for (const [key, resolver] of Object.entries(level.route.resolve)) {
-          resolvedData[key] = await resolver(snapshot);
-          if (navId !== this.navigationId) return;
-        }
-        snapshot.data = { ...snapshot.data, ...resolvedData };
-      }
+      throw err;
     }
+
+    this.loadingRef.set(false);
+    this.errorRef.set(null);
 
     const lazyLevel = chain.find(lvl => lvl.route.loadModule && !lvl.route.children);
     if (lazyLevel && lazyLevel.route.loadModule) {
@@ -412,6 +460,20 @@ export class RouterService {
     outlet.innerHTML = '';
     outlet.appendChild(el);
     outlet.currentTag = tag;
+  }
+
+  private renderTagIntoDepth(depth: number, comp: Constructor | string, props: Record<string, unknown>) {
+    const tag = typeof comp === 'function' ? (comp as ComponentConstructor).__selector : comp;
+    if (!tag) return;
+    for (const outlet of this.outlets) {
+      if (outlet.depth === depth) {
+        const el = document.createElement(tag);
+        this.assignRouteProps(el, props);
+        outlet.innerHTML = '';
+        outlet.appendChild(el);
+        outlet.currentTag = tag;
+      }
+    }
   }
 
   private prefetchedPaths = new Set<string>();

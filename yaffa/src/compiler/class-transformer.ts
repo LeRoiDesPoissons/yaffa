@@ -61,17 +61,35 @@ export function transformComponentClass(sourceCode: string, filename = 'componen
         className = classPath.node.id!.name;
         const arg = compDec.expression.arguments[0] as t.ObjectExpression;
 
+        let providersExpr: t.Expression | null = null;
         arg.properties.forEach(prop => {
           if (t.isObjectProperty(prop) && t.isIdentifier(prop.key)) {
+            const key = prop.key.name;
+            if (key === 'providers' && t.isExpression(prop.value)) {
+              providersExpr = prop.value;
+              return;
+            }
             const strVal = extractStringValue(prop.value);
             if (strVal !== null) {
-              const key = prop.key.name;
               if (key === 'selector' || key === 'templateUrl' || key === 'styleUrl') {
                 meta[key] = strVal;
               }
             }
           }
         });
+
+        if (providersExpr) {
+          classPath.node.body.body.unshift(
+            t.classProperty(
+              t.identifier('__providers'),
+              providersExpr,
+              null,
+              null,
+              false,
+              true
+            )
+          );
+        }
 
         classPath.node.decorators = decorators.filter((d: t.Decorator) => d !== compDec);
         if (!classPath.node.superClass) {
@@ -149,10 +167,15 @@ function injectConstructorDeps(classPath: NodePath<t.ClassDeclaration>, isCompon
 
   const resolveStmts: t.Statement[] = [];
   for (const { name, isProp, typeId } of paramInfos) {
-    const resolveCall = t.callExpression(
-      t.memberExpression(t.identifier('__Injector'), t.identifier('resolve')),
-      [typeId]
-    );
+    const resolveCall = isComponent
+      ? t.callExpression(
+          t.memberExpression(t.thisExpression(), t.identifier('inject')),
+          [typeId]
+        )
+      : t.callExpression(
+          t.memberExpression(t.identifier('__Injector'), t.identifier('resolve')),
+          [typeId]
+        );
     const fallbackExpr = t.logicalExpression('??', t.identifier(name), resolveCall);
     resolveStmts.push(
       t.expressionStatement(

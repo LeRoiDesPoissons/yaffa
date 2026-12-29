@@ -140,7 +140,10 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
           this._nodes = {};
           if (__styles) {
             if (__sheet && 'adoptedStyleSheets' in this.__root) {
-              this.__root.adoptedStyleSheets = [__sheet];
+              const existing = Array.from(this.__root.adoptedStyleSheets || []);
+              if (!existing.includes(__sheet)) {
+                this.__root.adoptedStyleSheets = [...existing, __sheet];
+              }
             } else {
               const styleEl = document.createElement('style');
               styleEl.textContent = __styles;

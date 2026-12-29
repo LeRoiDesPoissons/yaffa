@@ -14,6 +14,10 @@ const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : clas
  * ```
  */
 export class YaffaModalElement extends SafeHTMLElement {
+  static get observedAttributes() {
+    return ['open', 'title'];
+  }
+
   private _open = false;
   private _title = '';
   private _closeOnBackdrop = true;
@@ -36,6 +40,14 @@ export class YaffaModalElement extends SafeHTMLElement {
     }
   }
 
+  public get title(): string {
+    return this.modalTitle;
+  }
+
+  public set title(val: string) {
+    this.modalTitle = val;
+  }
+
   public get modalTitle(): string {
     return this._title || this.getAttribute('title') || '';
   }
@@ -43,6 +55,15 @@ export class YaffaModalElement extends SafeHTMLElement {
   public set modalTitle(val: string) {
     this._title = val ?? '';
     this.syncPortal();
+  }
+
+  public attributeChangedCallback(name: string, _oldVal: string | null, newVal: string | null): void {
+    if (name === 'open') {
+      this.open = newVal !== null && newVal !== 'false';
+    } else if (name === 'title') {
+      this._title = newVal ?? '';
+      this.syncPortal();
+    }
   }
 
   public get closeOnBackdrop(): boolean {

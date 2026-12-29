@@ -87,6 +87,13 @@ export function registerSharedStyles(...entries: SharedStyleEntry[]): void {
 }
 
 /**
+ * Unregisters a disconnected component's ShadowRoot so it can be garbage-collected.
+ */
+export function unregisterSharedStylesRoot(root: ShadowRoot): void {
+  activeRoots.delete(root);
+}
+
+/**
  * Clears all registered shared stylesheets (primarily useful in unit tests).
  */
 export function clearSharedStyles(): void {

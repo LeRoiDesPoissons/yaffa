@@ -61,7 +61,8 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
     localVars: string[] = [],
     prefix = 'this._nodes.',
     poolsExpr = 'this.__keyedPools',
-    inSvg = false
+    inSvg = false,
+    cleanupSink = ''
   ) {
     if (node.type === 'text') {
       const tRef = `${prefix}t_${idCounter++}`;
@@ -114,6 +115,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         const anchorRef = `${prefix}anchor_${idCounter++}`;
         const poolId = `pool_${idCounter++}`;
         const rowPoolsVar = `__rowPools_${idCounter++}`;
+        const rowCleanupsVar = `__rowCleanups_${idCounter++}`;
 
         mOut.push(`${decl}${anchorRef} = document.createComment('*for');`);
         mOut.push(`${parentExpr}.appendChild(${anchorRef});`);
@@ -122,7 +124,18 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         const rowUpdate: string[] = [];
         const rowRootVar = `row_${idCounter++}`;
 
-        buildSingleElement(node, rowRootVar, 'null', rowMount, rowUpdate, nextLocals, '', rowPoolsVar, inSvg);
+        buildSingleElement(
+          node,
+          rowRootVar,
+          'null',
+          rowMount,
+          rowUpdate,
+          nextLocals,
+          '',
+          rowPoolsVar,
+          inSvg,
+          `(fn) => ${rowCleanupsVar}.push(fn)`
+        );
 
         uOut.push(`
           __reconcileList(
@@ -135,6 +148,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
               let ${itemVar} = __initItem;
               let ${indexVar} = __initIdx;
               const ${rowPoolsVar} = new Map();
+              const ${rowCleanupsVar} = [];
               ${rowMount.join('\n')}
               return {
                 el: ${rowRootVar},
@@ -142,6 +156,14 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
                   ${itemVar} = __nextItem;
                   ${indexVar} = __nextIdx;
                   ${rowUpdate.join('\n')}
+                },
+                cleanup: () => {
+                  ${rowCleanupsVar}.forEach(fn => fn());
+                  for (const __p of ${rowPoolsVar}.values()) {
+                    for (const __e of __p.values()) __e.cleanup?.();
+                    __p.clear();
+                  }
+                  ${rowPoolsVar}.clear();
                 }
               };
             }
@@ -175,18 +197,25 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         const deferTrigger = node.attributes.get('*defer') || 'idle';
         const anchorRef = `${prefix}anchor_${idCounter++}`;
         const readyRef = `${prefix}deferReady_${idCounter++}`;
+        const mountedRef = `${prefix}deferMounted_${idCounter++}`;
         mOut.push(`${decl}${anchorRef} = document.createComment('*defer');`);
         mOut.push(`${parentExpr}.appendChild(${anchorRef});`);
         mOut.push(`${decl}${readyRef} = false;`);
+        mOut.push(`${decl}${mountedRef} = false;`);
 
+        const deferMount: string[] = [];
         const childUpdate: string[] = [];
-        buildSingleElement(node, elRef, 'null', mOut, childUpdate, localVars, prefix, poolsExpr, inSvg);
+        buildSingleElement(node, elRef, 'null', deferMount, childUpdate, localVars, prefix, poolsExpr, inSvg, cleanupSink);
 
         mOut.push(`this.__setupDefer(${anchorRef}, ${JSON.stringify(deferTrigger)}, () => { ${readyRef} = true; this.__triggerUpdate(); });`);
         uOut.push(`
           if (${readyRef}) {
+            if (!${mountedRef}) {
+              ${mountedRef} = true;
+              ${deferMount.join('\n')}
+              ${anchorRef}.after(${elRef});
+            }
             ${childUpdate.join('\n')}
-            if (!${elRef}.parentNode) ${anchorRef}.after(${elRef});
           }
         `);
         return;
@@ -196,7 +225,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         return;
       }
 
-      buildSingleElement(node, elRef, parentExpr, mOut, uOut, localVars, prefix, poolsExpr, inSvg);
+      buildSingleElement(node, elRef, parentExpr, mOut, uOut, localVars, prefix, poolsExpr, inSvg, cleanupSink);
     }
   }
 
@@ -209,7 +238,8 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
     localVars: string[],
     prefix = 'this._nodes.',
     poolsExpr = 'this.__keyedPools',
-    inSvg = false
+    inSvg = false,
+    cleanupSink = ''
   ) {
     const isSvg = inSvg || node.tagName.toLowerCase() === 'svg';
     const decl = elRef.startsWith('this._nodes.') ? '' : 'const ';
@@ -235,7 +265,8 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         const dirDecl = prefix ? '' : 'const ';
         const hasVal = val.trim().length > 0;
         const compiledVal = hasVal ? compileExpression(val, localVars) : 'true';
-        mOut.push(`${dirDecl}${dirRef} = this.__applyDirective(${elRef}, ${JSON.stringify(dirName)}, ${compiledVal});`);
+        const sinkArg = cleanupSink ? `, ${cleanupSink}` : '';
+        mOut.push(`${dirDecl}${dirRef} = this.__applyDirective(${elRef}, ${JSON.stringify(dirName)}, ${compiledVal}${sinkArg});`);
         if (hasVal) {
           uOut.push(`${dirRef}.update(${compiledVal});`);
         }
@@ -359,7 +390,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         if (ch.type === 'element' && ch.attributes.has('*case')) {
           const caseElRef = `${prefix}el_${idCounter++}`;
           const caseUpdate: string[] = [];
-          buildSingleElement(ch, caseElRef, 'null', mOut, caseUpdate, localVars, prefix, poolsExpr, isSvg);
+          buildSingleElement(ch, caseElRef, 'null', mOut, caseUpdate, localVars, prefix, poolsExpr, isSvg, cleanupSink);
           cases.push({
             elRef: caseElRef,
             cond: `${swVar} === (${compileExpression(ch.attributes.get('*case')!, localVars)})`,
@@ -368,7 +399,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         } else if (ch.type === 'element' && ch.attributes.has('*default')) {
           const defElRef = `${prefix}el_${idCounter++}`;
           const defUpdate: string[] = [];
-          buildSingleElement(ch, defElRef, 'null', mOut, defUpdate, localVars, prefix, poolsExpr, isSvg);
+          buildSingleElement(ch, defElRef, 'null', mOut, defUpdate, localVars, prefix, poolsExpr, isSvg, cleanupSink);
           defaultBranch = { elRef: defElRef, update: defUpdate };
         } else {
           normalChildren.push(ch);
@@ -376,7 +407,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
       }
 
       if (normalChildren.length > 0) {
-        compileChildren(normalChildren, elRef, mOut, uOut, localVars, prefix, poolsExpr, isSvg);
+        compileChildren(normalChildren, elRef, mOut, uOut, localVars, prefix, poolsExpr, isSvg, cleanupSink);
       }
 
       const allBranchRefs = [...cases.map(c => c.elRef), ...(defaultBranch ? [defaultBranch.elRef] : [])];
@@ -398,7 +429,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         uOut.push(lines.join('\n'));
       }
     } else {
-      compileChildren(node.children, elRef, mOut, uOut, localVars, prefix, poolsExpr, isSvg);
+      compileChildren(node.children, elRef, mOut, uOut, localVars, prefix, poolsExpr, isSvg, cleanupSink);
     }
     if (postChildUpdates.length > 0) {
       uOut.push(...postChildUpdates);
@@ -413,7 +444,8 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
     localVars: string[],
     prefix: string,
     poolsExpr: string,
-    inSvg: boolean
+    inSvg: boolean,
+    cleanupSink = ''
   ) {
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
@@ -445,7 +477,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
           const compiledBranches = branches.map(b => {
             const bRef = `${prefix}el_${idCounter++}`;
             const bUpdate: string[] = [];
-            buildSingleElement(b.node, bRef, 'null', mOut, bUpdate, localVars, prefix, poolsExpr, inSvg);
+            buildSingleElement(b.node, bRef, 'null', mOut, bUpdate, localVars, prefix, poolsExpr, inSvg, cleanupSink);
             return { ref: bRef, cond: b.cond, update: bUpdate };
           });
 
@@ -469,7 +501,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
 
       if (child.type === 'element' && child.attributes.has('*for')) {
         const nextSibling = children[i + 1];
-        compileSubtree(child, parentExpr, mOut, uOut, localVars, prefix, poolsExpr, inSvg);
+        compileSubtree(child, parentExpr, mOut, uOut, localVars, prefix, poolsExpr, inSvg, cleanupSink);
         if (nextSibling && nextSibling.type === 'element' && nextSibling.attributes.has('*empty')) {
           const forAttr = child.attributes.get('*for')!;
           const firstPart = forAttr.split(';')[0];
@@ -481,7 +513,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
           mOut.push(`${decl}${emptyAnchor} = document.createComment('*empty');`);
           mOut.push(`${parentExpr}.appendChild(${emptyAnchor});`);
           const emptyUpdate: string[] = [];
-          buildSingleElement(nextSibling, emptyElRef, 'null', mOut, emptyUpdate, localVars, prefix, poolsExpr, inSvg);
+          buildSingleElement(nextSibling, emptyElRef, 'null', mOut, emptyUpdate, localVars, prefix, poolsExpr, inSvg, cleanupSink);
           uOut.push(`
             if (!(${listExpr}) || (${listExpr}).length === 0) {
               ${emptyUpdate.join('\n')}
@@ -499,7 +531,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         continue;
       }
 
-      compileSubtree(child, parentExpr, mOut, uOut, localVars, prefix, poolsExpr, inSvg);
+      compileSubtree(child, parentExpr, mOut, uOut, localVars, prefix, poolsExpr, inSvg, cleanupSink);
     }
   }
 

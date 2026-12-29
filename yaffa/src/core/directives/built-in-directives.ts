@@ -10,7 +10,7 @@ const FOCUSABLE_SELECTOR =
 registerDirective<((event: MouseEvent) => void) | undefined>('clickOutside', (el, initialHandler) => {
   let handler = initialHandler;
   const onDocClick = (event: MouseEvent) => {
-    if (typeof handler !== 'function') return;
+    if (typeof handler !== 'function' || !el.isConnected) return;
     const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
     const inside = path.length > 0 ? path.includes(el) : el.contains(event.target as Node);
     if (!inside) {

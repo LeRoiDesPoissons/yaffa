@@ -210,6 +210,13 @@ const ROUTER_LINK_ATTRS: YaffaCompletionItem[] = [
     insertText: '[to]="$1"'
   },
   {
+    label: 'prefetch',
+    kind: 'property',
+    detail: `'hover'`,
+    documentation: 'Prefetches lazy route chunks on hover or focus.\n\n**Example**\n```html\n<router-link to="/analytics" prefetch="hover">Analytics</router-link>\n```',
+    insertText: 'prefetch="hover"'
+  },
+  {
     label: '[query]',
     kind: 'property',
     detail: 'QueryParams',
@@ -465,12 +472,43 @@ export class YaffaLanguageService {
           end: ctx.end
         };
       }
+      if (tagLower === 'modal-dialog') {
+        return {
+          markdown: '```ts\nclass YaffaModalElement extends HTMLElement\n```\n\nBuilt-in `<modal-dialog>` portal component rendered in `document.body`. Supports `[open]`, `title` / `[title]`, `[closeOnBackdrop]`, and `@close`.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
+      if (tagLower === 'tooltip-overlay') {
+        return {
+          markdown: '```ts\nclass YaffaTooltipElement extends HTMLElement\n```\n\nBuilt-in `<tooltip-overlay>` portal component rendered in `document.body` on hover/focus. Supports `text` / `[text]`.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
+      if (tagLower === 'error-boundary') {
+        return {
+          markdown: '```ts\nclass YaffaErrorBoundaryElement extends HTMLElement\n```\n\nBuilt-in `<error-boundary>` catching template and lifecycle errors in its subtree. Supports `fallback`, `<div slot="fallback">`, `@error`, and `reset()`.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
+      if (tagLower === 'suspense-boundary') {
+        return {
+          markdown: '```ts\nclass YaffaSuspenseElement extends HTMLElement\n```\n\nBuilt-in `<suspense-boundary>` coordinating loading and error states across `[resources]`, `[loading]`, and `[error]`, with `fallback` and `error` slots.',
+          start: ctx.start,
+          end: ctx.end
+        };
+      }
       const target = this.index.components.get(tagLower);
       if (!target) return null;
       const lines = [`\`\`\`ts\n@Component({ selector: '${target.selector}' })\nclass ${target.className}\n\`\`\``];
       if (target.jsdoc) lines.push(target.jsdoc);
       if (target.props.length > 0) {
         lines.push('**Inputs (`@Prop`)**: ' + target.props.map(p => `\`[${p.name}]: ${p.typeText}\``).join(', '));
+      }
+      if (target.models.length > 0) {
+        lines.push('**Two-Way Models (`@Model`)**: ' + target.models.map(m => `\`[(${m.name})]: ${m.typeText}\``).join(', '));
       }
       if (target.emits.length > 0) {
         lines.push('**Outputs (`@Emit`)**: ' + target.emits.map(e => `\`@${e.name}\``).join(', '));
@@ -597,6 +635,30 @@ export class YaffaLanguageService {
           kind: 'component',
           detail: 'Native Shadow DOM content projection',
           documentation: 'Projects light-DOM children into the component Shadow DOM (default or named `slot`).\n\n**Example**\n```html\n<slot name="header"></slot>\n```'
+        },
+        {
+          label: 'modal-dialog',
+          kind: 'component',
+          detail: 'Built-in body-portaled modal dialog',
+          documentation: 'Renders a modal dialog in `document.body` escaping Shadow DOM.\n\n**Example**\n```html\n<modal-dialog [open]="showModal" title="Confirm" @close="showModal = false">...</modal-dialog>\n```'
+        },
+        {
+          label: 'tooltip-overlay',
+          kind: 'component',
+          detail: 'Built-in body-portaled tooltip',
+          documentation: 'Renders a floating tooltip in `document.body` on hover/focus.\n\n**Example**\n```html\n<tooltip-overlay text="More info"><button>?</button></tooltip-overlay>\n```'
+        },
+        {
+          label: 'error-boundary',
+          kind: 'component',
+          detail: 'Built-in subtree error boundary',
+          documentation: 'Catches mount/update errors from descendant components and renders fallback UI.\n\n**Example**\n```html\n<error-boundary fallback="Failed to load"><widget-el></widget-el></error-boundary>\n```'
+        },
+        {
+          label: 'suspense-boundary',
+          kind: 'component',
+          detail: 'Built-in async resource boundary',
+          documentation: 'Coordinates loading and error slots across one or more `resource()` handles.\n\n**Example**\n```html\n<suspense-boundary [resources]="[res]"><p slot="fallback">Loading...</p></suspense-boundary>\n```'
         }
       );
       return items;
@@ -608,6 +670,31 @@ export class YaffaLanguageService {
         items.push(...ROUTER_LINK_ATTRS);
       } else if (ctx.tagName === 'slot') {
         items.push(...SLOT_ATTRS);
+      } else if (ctx.tagName === 'modal-dialog') {
+        items.push(
+          { label: '[open]', kind: 'property', detail: 'boolean', insertText: '[open]="$1"' },
+          { label: 'title', kind: 'property', detail: 'string', insertText: 'title="$1"' },
+          { label: '[title]', kind: 'property', detail: 'string', insertText: '[title]="$1"' },
+          { label: '[closeOnBackdrop]', kind: 'property', detail: 'boolean', insertText: '[closeOnBackdrop]="$1"' },
+          { label: '@close', kind: 'event', detail: 'CustomEvent', insertText: '@close="$1"' }
+        );
+      } else if (ctx.tagName === 'tooltip-overlay') {
+        items.push(
+          { label: 'text', kind: 'property', detail: 'string', insertText: 'text="$1"' },
+          { label: '[text]', kind: 'property', detail: 'string', insertText: '[text]="$1"' }
+        );
+      } else if (ctx.tagName === 'error-boundary') {
+        items.push(
+          { label: 'fallback', kind: 'property', detail: 'string', insertText: 'fallback="$1"' },
+          { label: '[fallback]', kind: 'property', detail: 'string | ((err: unknown) => string)', insertText: '[fallback]="$1"' },
+          { label: '@error', kind: 'event', detail: 'CustomEvent<YaffaErrorEventDetail>', insertText: '@error="$1"' }
+        );
+      } else if (ctx.tagName === 'suspense-boundary') {
+        items.push(
+          { label: '[resources]', kind: 'property', detail: 'ResourceState<unknown>[]', insertText: '[resources]="[$1]"' },
+          { label: '[loading]', kind: 'property', detail: 'boolean', insertText: '[loading]="$1"' },
+          { label: '[error]', kind: 'property', detail: 'unknown', insertText: '[error]="$1"' }
+        );
       }
       const target = this.index.components.get(ctx.tagName);
       if (target) {

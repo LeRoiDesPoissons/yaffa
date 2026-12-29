@@ -81,16 +81,26 @@ export class FormField<T = unknown> {
     this.pending = true;
     this._listeners.forEach(fn => fn(this._value));
 
-    const results = await Promise.all(this._asyncValidators.map(fn => fn(this._value, ctx)));
-    if (runId !== this._asyncRunId) return this.valid;
+    try {
+      const results = await Promise.all(this._asyncValidators.map(fn => fn(this._value, ctx)));
+      if (runId !== this._asyncRunId) return this.valid;
 
-    let merged: Record<string, unknown> | null = null;
-    for (const err of results) {
-      if (err) merged = { ...(merged || {}), ...err };
+      let merged: Record<string, unknown> | null = null;
+      for (const err of results) {
+        if (err) merged = { ...(merged || {}), ...err };
+      }
+      this.errors = merged;
+    } catch (err: unknown) {
+      if (runId !== this._asyncRunId || controller.signal.aborted) {
+        return this.valid;
+      }
+      this.errors = { asyncError: err instanceof Error ? err.message : String(err) };
+    } finally {
+      if (runId === this._asyncRunId) {
+        this.pending = false;
+        this._listeners.forEach(fn => fn(this._value));
+      }
     }
-    this.errors = merged;
-    this.pending = false;
-    this._listeners.forEach(fn => fn(this._value));
     return this.valid;
   }
 

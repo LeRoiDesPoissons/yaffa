@@ -1,7 +1,7 @@
 import { Emitter } from "./helpers/emitter";
 import { directiveRegistry } from "../directives/directive-registry";
 import { ActiveDirectiveHandle } from "../directives/types";
-import { applySharedStyles } from "../styles/shared-styles";
+import { applySharedStyles, unregisterSharedStylesRoot } from "../styles/shared-styles";
 import { YAFFA_ERROR_EVENT, YaffaErrorEventDetail } from "../boundaries/error-boundary";
 import { DIContainer, Injector } from "../di";
 import type { Provider, ProviderToken } from "../di/types";
@@ -155,6 +155,11 @@ export abstract class BaseComponent extends SafeHTMLElement {
     super();
     this.__root = this.attachShadow({ mode: 'open' });
     applySharedStyles(this.__root);
+
+    const ctorProviders = (this.constructor as unknown as { __providers?: Provider[] }).__providers;
+    if (ctorProviders && ctorProviders.length > 0) {
+      this.__initScopedInjector(ctorProviders);
+    }
     this.__boundUpdate = () => this.__runUpdateCycle();
     const trigger: Subscriber = () => scheduleUpdate(this.__boundUpdate);
     trigger.deps = new Set();
@@ -238,9 +243,18 @@ export abstract class BaseComponent extends SafeHTMLElement {
     return Injector;
   }
 
-  public __applyDirective(el: HTMLElement, name: string, initialValue: unknown): ActiveDirectiveHandle {
+  public __applyDirective(
+    el: HTMLElement,
+    name: string,
+    initialValue: unknown,
+    registerCleanup?: (fn: () => void) => void
+  ): ActiveDirectiveHandle {
     const handle = directiveRegistry.mount(name, el, initialValue);
-    this.__registerCleanup(() => handle.destroy());
+    if (registerCleanup) {
+      registerCleanup(() => handle.destroy());
+    } else {
+      this.__registerCleanup(() => handle.destroy());
+    }
     return handle;
   }
 
@@ -323,6 +337,13 @@ export abstract class BaseComponent extends SafeHTMLElement {
     if (!hmrRegistry.has(tag)) hmrRegistry.set(tag, new Set());
     hmrRegistry.get(tag)!.add(this);
 
+    applySharedStyles(this.__root);
+
+    const ctorProviders = (this.constructor as unknown as { __providers?: Provider[] }).__providers;
+    if (ctorProviders && ctorProviders.length > 0 && !this.__injector) {
+      this.__initScopedInjector(ctorProviders);
+    }
+
     const errorBoundaryMethod = (this as unknown as ComponentInternal).__errorBoundaryMethod;
     if (errorBoundaryMethod) {
       const errListener = (event: Event) => {
@@ -386,9 +407,20 @@ export abstract class BaseComponent extends SafeHTMLElement {
 
   public disconnectedCallback() {
     hmrRegistry.get(this.tagName.toLowerCase())?.delete(this);
+    unregisterSharedStylesRoot(this.__root);
     cleanupSubscriber(this.__triggerUpdate);
     const cleanups = this.__cleanups.splice(0);
     cleanups.forEach(fn => fn());
+    for (const pool of this.__keyedPools.values()) {
+      for (const entry of pool.values()) {
+        entry.cleanup?.();
+      }
+      pool.clear();
+    }
+    this.__keyedPools.clear();
+    this.__refs = {};
+    this.__root.innerHTML = '';
+    this.__isMounted = false;
     this.__isInitialized = false;
     (this.__proxy as Partial<OnUnmount>).onUnmount?.();
   }

@@ -33,6 +33,7 @@ export function __reconcileList<T>(
 
   for (const [key, entry] of pool.entries()) {
     if (!nextKeys.has(key)) {
+      entry.cleanup?.();
       entry.el.parentNode?.removeChild(entry.el);
       pool.delete(key);
     }

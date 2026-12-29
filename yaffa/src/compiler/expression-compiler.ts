@@ -134,7 +134,11 @@ export function compileExpression(expr: string, localVars: string[] = []): strin
 
       if (path.findParent(p => p.isTSType())) return;
 
-      if (!path.isReferencedIdentifier()) return;
+      const isDirectAssignTarget =
+        (path.parentPath.isAssignmentExpression() && path.parentPath.node.left === path.node) ||
+        (path.parentPath.isUpdateExpression() && path.parentPath.node.argument === path.node);
+
+      if (!path.isReferencedIdentifier() && !isDirectAssignTarget) return;
 
       if (
         path.parentPath.isMemberExpression() &&

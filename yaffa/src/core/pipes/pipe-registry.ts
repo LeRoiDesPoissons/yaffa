@@ -1,3 +1,4 @@
+import { currentLocale } from "../i18n/locale";
 import { PipeTransform } from "./types";
 
 const currencyFormatterCache = new Map<string, Intl.NumberFormat>();
@@ -31,17 +32,18 @@ const builtinPipes = new Map<string, PipeTransform>([
   [
     'currency',
     {
-      transform: (v: unknown, currency = 'USD', locale = 'en-US') => {
+      transform: (v: unknown, currency = 'USD', locale?: unknown) => {
         const num = Number(v);
         if (Number.isNaN(num)) return '';
-        return getCurrencyFormatter(String(locale), String(currency)).format(num);
+        const resolvedLocale = typeof locale === 'string' && locale ? locale : currentLocale();
+        return getCurrencyFormatter(resolvedLocale, String(currency)).format(num);
       }
     }
   ],
   [
     'date',
     {
-      transform: (v: unknown, locale = 'en-US') => {
+      transform: (v: unknown, locale?: unknown) => {
         if (v === null || v === undefined || v === '') return '';
         const d =
           v instanceof Date
@@ -49,7 +51,8 @@ const builtinPipes = new Map<string, PipeTransform>([
             : typeof v === 'number'
             ? new Date(v)
             : new Date(String(v));
-        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(String(locale));
+        const resolvedLocale = typeof locale === 'string' && locale ? locale : currentLocale();
+        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(resolvedLocale);
       }
     }
   ]

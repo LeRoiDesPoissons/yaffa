@@ -1,13 +1,9 @@
-import { ref } from '../reactivity/ref';
+import { currentLocale } from './locale';
 import { pipeRegistry } from '../pipes/pipe-registry';
 
-const translations = new Map<string, Record<string, string>>();
+export { currentLocale };
 
-/**
- * Reactive locale signal (`ref<string>`). Reading it inside templates or `derived()`
- * automatically re-renders when `setLocale()` is called.
- */
-export const currentLocale = ref<string>('en-US');
+const translations = new Map<string, Record<string, string>>();
 
 /**
  * Registers a dictionary of translation key-value pairs for the given locale.
