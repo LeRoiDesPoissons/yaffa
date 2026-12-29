@@ -1,6 +1,7 @@
 import { Emitter } from "./helpers/emitter";
 import { directiveRegistry } from "../directives/directive-registry";
 import { ActiveDirectiveHandle } from "../directives/types";
+import { applySharedStyles } from "../styles/shared-styles";
 import { hmrRegistry } from "./hmr";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { scheduleUpdate } from "./scheduler";
@@ -145,6 +146,7 @@ export abstract class BaseComponent extends SafeHTMLElement {
   constructor() {
     super();
     this.__root = this.attachShadow({ mode: 'open' });
+    applySharedStyles(this.__root);
     this.__boundUpdate = () => this.__runUpdateCycle();
     const trigger: Subscriber = () => scheduleUpdate(this.__boundUpdate);
     trigger.deps = new Set();

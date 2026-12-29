@@ -223,3 +223,19 @@ Both elements portal their overlay UI into `document.body` so they escape Shadow
   <p>Are you sure you want to delete this item?</p>
 </yaffa-modal>
 ```
+
+
+## Shared Constructable Stylesheets (`adoptedStyleSheets`)
+
+Share global theme tokens or utility CSS across every Shadow DOM component without duplicating `<style>` tags:
+
+```ts
+import { createStyleSheet, registerSharedStyles } from '@leroidespoissons/yaffa/core';
+
+const theme = createStyleSheet(`
+  :host { font-family: system-ui, sans-serif; }
+  .btn { padding: 6px 12px; border-radius: 6px; }
+`);
+
+registerSharedStyles(theme);
+```
