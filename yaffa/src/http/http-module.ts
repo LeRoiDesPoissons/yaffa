@@ -1,10 +1,11 @@
-import { InjectionToken } from '../core/di';
+import { Injector, InjectionToken } from '../core/di';
 import { Module } from '../core/module/decorators';
 import type { ModuleWithProviders } from '../core/module/types';
 import type { HttpClient } from './http-client';
 import { HttpClient as HttpClientImpl } from './http-client';
+import type { HttpMiddleware } from './middleware';
 import type { ApiSchemaValidationMode, OpenApiDocument } from './schema/openapi-schema';
-import type { CacheKey, HttpRequestOptions } from './types';
+import type { CacheKey, HttpRequestConfig, HttpRequestOptions } from './types';
 
 /**
  * Module-augmentation interface populated by `yaffa api:sync <openapi.json>`.
@@ -15,9 +16,6 @@ export interface YaffaApiRoutes {}
 /**
  * Resolves to the relative sub-paths under `Prefix` when `YaffaApiRoutes` is populated,
  * or `string` when no schema types have been generated yet.
- *
- * Example: if `YaffaApiRoutes` has `'/users'`, `'/users/{id}'`, `'/items'`,
- * then `ScopedApiPath<'/users'>` is `'' | '/' | '/{id}'`.
  */
 export type ScopedApiPath<Prefix extends string> =
   keyof YaffaApiRoutes extends never
@@ -49,7 +47,18 @@ export type HttpModuleConfig = {
   headers?: Record<string, string>;
   /** Validation mode when `schema` or `schemaUrl` is provided (defaults to `'strict'`). */
   schemaMode?: ApiSchemaValidationMode;
+  /** Global request middlewares (e.g. `[bearerAuth(...), loggingMiddleware]`). */
+  middlewares?: HttpMiddleware<any, any>[];
 } & OpenApiSchemaSource;
+
+export interface HttpFeatureConfig<Prefix extends string = string> {
+  /** Path prefix for all HTTP requests in this feature (e.g. `'/users'`). */
+  path: Prefix;
+  /** Extra middlewares applied only to requests made through this feature's scoped client. */
+  middlewares?: HttpMiddleware<any, any>[];
+  /** Optional custom `InjectionToken` under which to register the feature's `ScopedHttpClient`. */
+  token?: InjectionToken<ScopedHttpClient<Prefix>>;
+}
 
 export const HTTP_MODULE_CONFIG = new InjectionToken<HttpModuleConfig>('HTTP_MODULE_CONFIG');
 
@@ -63,50 +72,102 @@ function joinPathPrefix(prefix: string, path: string): string {
 
 /**
  * A path-scoped view over a root {@link HttpClient}.
- * Shares the root client's `baseUrl`, headers, interceptors, cache, and OpenAPI schema,
- * while prefixing all relative paths with `Prefix` and narrowing TypeScript route autocomplete
- * to only routes under `Prefix`.
+ * Shares the root client's `baseUrl`, headers, global middlewares, cache, and OpenAPI schema,
+ * while prefixing all relative paths with `Prefix`, running service/feature-level middlewares,
+ * and narrowing TypeScript route autocomplete to only routes under `Prefix`.
  */
 export class ScopedHttpClient<Prefix extends string = string> {
+  private readonly middlewares: HttpMiddleware<any, any>[];
+
   constructor(
     private readonly parent: HttpClient,
-    public readonly pathPrefix: Prefix
-  ) {}
-
-  public get<T = unknown>(url: ScopedApiPath<Prefix>, options?: HttpRequestOptions): Promise<T> {
-    return this.parent.get<T>(joinPathPrefix(this.pathPrefix, url), options);
+    public readonly pathPrefix: Prefix,
+    middlewares: HttpMiddleware<any, any>[] = []
+  ) {
+    this.middlewares = [...middlewares];
   }
 
-  public post<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
-    return this.parent.post<T>(joinPathPrefix(this.pathPrefix, url), body, options);
+  /**
+   * Returns a new scoped client with additional service-level middlewares appended.
+   * Example: `this.api = http.scope('/users').use(bearerAuth(() => token));`
+   */
+  public use(...middlewares: HttpMiddleware<any, any>[]): ScopedHttpClient<Prefix> {
+    return new ScopedHttpClient(this.parent, this.pathPrefix, [...this.middlewares, ...middlewares]);
   }
 
-  public put<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
-    return this.parent.put<T>(joinPathPrefix(this.pathPrefix, url), body, options);
+  private async applyMiddlewares(
+    method: HttpRequestConfig['method'],
+    url: string,
+    body?: unknown,
+    options?: HttpRequestOptions
+  ): Promise<{ url: string; body?: unknown; options?: HttpRequestOptions }> {
+    const fullPath = joinPathPrefix(this.pathPrefix, url);
+    if (this.middlewares.length === 0) {
+      return { url: fullPath, body, options };
+    }
+    let cfg: HttpRequestConfig = {
+      method,
+      url: fullPath,
+      body,
+      headers: { ...(options?.headers ?? {}) },
+      params: options?.params,
+      timeoutMs: options?.timeoutMs,
+      signal: options?.signal,
+    };
+    for (const mw of this.middlewares) {
+      cfg = await mw(cfg);
+    }
+    return {
+      url: cfg.url,
+      body: cfg.body,
+      options: {
+        ...options,
+        headers: cfg.headers,
+        params: cfg.params,
+        timeoutMs: cfg.timeoutMs,
+        signal: cfg.signal,
+      },
+    };
   }
 
-  public patch<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
-    return this.parent.patch<T>(joinPathPrefix(this.pathPrefix, url), body, options);
+  public async get<T = unknown>(url: ScopedApiPath<Prefix>, options?: HttpRequestOptions): Promise<T> {
+    const req = await this.applyMiddlewares('GET', url, undefined, options);
+    return this.parent.get<T>(req.url, req.options);
   }
 
-  public delete<T = unknown>(url: ScopedApiPath<Prefix>, options?: HttpRequestOptions): Promise<T> {
-    return this.parent.delete<T>(joinPathPrefix(this.pathPrefix, url), options);
+  public async post<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
+    const req = await this.applyMiddlewares('POST', url, body, options);
+    return this.parent.post<T>(req.url, req.body, req.options);
+  }
+
+  public async put<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
+    const req = await this.applyMiddlewares('PUT', url, body, options);
+    return this.parent.put<T>(req.url, req.body, req.options);
+  }
+
+  public async patch<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
+    const req = await this.applyMiddlewares('PATCH', url, body, options);
+    return this.parent.patch<T>(req.url, req.body, req.options);
+  }
+
+  public async delete<T = unknown>(url: ScopedApiPath<Prefix>, options?: HttpRequestOptions): Promise<T> {
+    const req = await this.applyMiddlewares('DELETE', url, undefined, options);
+    return this.parent.delete<T>(req.url, req.options);
   }
 
   public invalidateCache(matcher: CacheKey | RegExp): void {
     this.parent.invalidateCache(matcher);
   }
 
-  /** Creates a deeper path-scoped client under this prefix. */
+  /** Creates a deeper path-scoped client under this prefix, inheriting this client's middlewares. */
   public scope<SubPrefix extends string>(subPrefix: SubPrefix): ScopedHttpClient<`${Prefix}${SubPrefix}`> {
     const combined = joinPathPrefix(this.pathPrefix, subPrefix) as `${Prefix}${SubPrefix}`;
-    return new ScopedHttpClient(this.parent, combined);
+    return new ScopedHttpClient(this.parent, combined, this.middlewares);
   }
 }
 
 /**
- * Configurable HTTP module for root `@Module({ imports: [HttpModule.forRoot(...)] })`.
- * Configures a shared `HttpClient` with `baseUrl`, default headers, and optional OpenAPI 3.x schema validation.
+ * Configurable HTTP module for root (`HttpModule.forRoot(...)`) and feature (`HttpModule.forFeature(...)`) modules.
  */
 export class HttpModule {
   public static forRoot(config: HttpModuleConfig): ModuleWithProviders {
@@ -124,6 +185,11 @@ export class HttpModule {
               baseUrl: config.baseUrl,
               headers: config.headers,
             });
+            if (config.middlewares) {
+              for (const mw of config.middlewares) {
+                client.addRequestInterceptor(mw);
+              }
+            }
             if (config.schema) {
               client.useSchema(config.schema, { mode: config.schemaMode ?? 'strict' });
             } else if (config.schemaUrl) {
@@ -137,5 +203,27 @@ export class HttpModule {
     class ConfiguredHttpModule {}
 
     return { ngModule: ConfiguredHttpModule };
+  }
+
+  /**
+   * Configures a feature-level scoped HTTP client targeting `config.path` with optional extra middlewares.
+   * Registers the scoped client under `config.token` (or `ScopedHttpClient` by default).
+   */
+  public static forFeature<Prefix extends string>(config: HttpFeatureConfig<Prefix>): ModuleWithProviders {
+    const provideToken = config.token ?? ScopedHttpClient;
+    @Module({
+      providers: [
+        {
+          provide: provideToken,
+          useFactory: () => {
+            const rootClient = Injector.resolve(HttpClientImpl);
+            return new ScopedHttpClient(rootClient, config.path, config.middlewares ?? []);
+          },
+        },
+      ],
+    })
+    class FeatureHttpModule {}
+
+    return { ngModule: FeatureHttpModule };
   }
 }

@@ -1,11 +1,13 @@
-import { InjectionToken } from '../core/di';
+import { Injector, InjectionToken } from '../core/di';
 import { Module } from '../core/module/decorators';
 import type { ModuleWithProviders } from '../core/module/types';
+import type { OpenApiSchemaSource } from '../http/http-module';
 import {
   createWsSchemaValidator,
   type ApiSchemaValidationMode,
   type OpenApiDocument,
 } from '../http/schema/openapi-schema';
+import type { WsMessageContext, WsMiddleware } from './middleware';
 import type {
   RegisteredWsEvent,
   WebSocketConnectOptions,
@@ -15,11 +17,8 @@ import type {
 import { WebSocketClient } from './websocket-client';
 
 /**
- * Extracts only the sub-event names under `Prefix` when `YaffaWsEvents` is populated,
+ * Extracts only the sub-event names under `Prefix` when `YaffaWsRegistry` is populated,
  * or `string` when no WebSocket event map has been declared.
- *
- * Example: if `YaffaWsEvents` has `'chat:message'`, `'chat:typing'`, `'notifications:alert'`,
- * then `ScopedWsEvent<'chat:'>` is `'message' | 'typing'`.
  */
 export type ScopedWsEvent<Prefix extends string> =
   string extends RegisteredWsEvent
@@ -28,8 +27,6 @@ export type ScopedWsEvent<Prefix extends string> =
         [K in RegisteredWsEvent]: K extends `${Prefix}${infer Rest}` ? Rest : never;
       }[RegisteredWsEvent];
 
-import type { OpenApiSchemaSource } from '../http/http-module';
-
 export type WebSocketModuleConfig = WebSocketConnectOptions & {
   /** WebSocket server URL (e.g. `'wss://api.example.com/ws'`). */
   url: string;
@@ -37,33 +34,77 @@ export type WebSocketModuleConfig = WebSocketConnectOptions & {
   schemaMode?: ApiSchemaValidationMode;
   /** Whether to immediately open the WebSocket connection on creation (defaults to `false`). */
   autoConnect?: boolean;
+  /** Global WebSocket middlewares (e.g. `[wsBearerAuth(() => token)]`). */
+  middlewares?: WsMiddleware<any, any>[];
 } & OpenApiSchemaSource;
 
+export interface WebSocketFeatureConfig<Prefix extends string = string> {
+  /** Channel/event prefix for all WebSocket messages in this feature (e.g. `'chat:'`). */
+  channel: Prefix;
+  /** Extra middlewares applied only to messages sent/received through this feature's scoped client. */
+  middlewares?: WsMiddleware<any, any>[];
+  /** Optional custom `InjectionToken` under which to register the feature's `ScopedWebSocketClient`. */
+  token?: InjectionToken<ScopedWebSocketClient<Prefix>>;
+}
+
 export const WS_MODULE_CONFIG = new InjectionToken<WebSocketModuleConfig>('WS_MODULE_CONFIG');
+
+function runWsMiddlewares(
+  middlewares: WsMiddleware<any, any>[],
+  initial: WsMessageContext
+): WsMessageContext {
+  let ctx = initial;
+  for (const mw of middlewares) {
+    ctx = mw(ctx);
+  }
+  return ctx;
+}
 
 /**
  * A channel/prefix-scoped view over a root {@link WebSocketClient}.
  * Prefixes outbound `send()` and inbound `on()` / `bindComponent()` events with `Prefix`,
- * and narrows TypeScript autocomplete to only events under `Prefix`.
+ * runs feature/service-level middlewares, and narrows TypeScript autocomplete to events under `Prefix`.
  */
 export class ScopedWebSocketClient<Prefix extends string = string> {
+  private readonly middlewares: WsMiddleware<any, any>[];
+
   constructor(
     private readonly parent: WebSocketClient,
-    public readonly channelPrefix: Prefix
-  ) {}
+    public readonly channelPrefix: Prefix,
+    middlewares: WsMiddleware<any, any>[] = []
+  ) {
+    this.middlewares = [...middlewares];
+  }
+
+  /**
+   * Returns a new scoped WebSocket client with additional service-level middlewares appended.
+   */
+  public use(...middlewares: WsMiddleware<any, any>[]): ScopedWebSocketClient<Prefix> {
+    return new ScopedWebSocketClient(this.parent, this.channelPrefix, [...this.middlewares, ...middlewares]);
+  }
 
   public send<E extends ScopedWsEvent<Prefix>>(
     event: E,
     payload: WsSendPayload<`${Prefix}${E}` & RegisteredWsEvent>
   ): void {
-    this.parent.send(`${this.channelPrefix}${event}` as RegisteredWsEvent, payload as never);
+    const fullEvent = `${this.channelPrefix}${event}`;
+    const ctx = runWsMiddlewares(this.middlewares, { direction: 'send', event: fullEvent, payload });
+    this.parent.send(ctx.event as RegisteredWsEvent, ctx.payload as never);
   }
 
   public on<E extends ScopedWsEvent<Prefix>>(
     event: E,
     handler: (payload: WsReceivePayload<`${Prefix}${E}` & RegisteredWsEvent>) => void
   ): () => void {
-    return this.parent.on(`${this.channelPrefix}${event}` as RegisteredWsEvent, handler as never);
+    const fullEvent = `${this.channelPrefix}${event}`;
+    return this.parent.on(fullEvent as RegisteredWsEvent, (rawPayload: unknown) => {
+      const ctx = runWsMiddlewares(this.middlewares, {
+        direction: 'receive',
+        event: fullEvent,
+        payload: rawPayload,
+      });
+      handler(ctx.payload as never);
+    });
   }
 
   public bindComponent<E extends ScopedWsEvent<Prefix>>(
@@ -71,22 +112,25 @@ export class ScopedWebSocketClient<Prefix extends string = string> {
     event: E,
     handler: (payload: WsReceivePayload<`${Prefix}${E}` & RegisteredWsEvent>) => void
   ): () => void {
-    return this.parent.bindComponent(
-      component,
-      `${this.channelPrefix}${event}` as RegisteredWsEvent,
-      handler as never
-    );
+    const fullEvent = `${this.channelPrefix}${event}`;
+    return this.parent.bindComponent(component, fullEvent as RegisteredWsEvent, (rawPayload: unknown) => {
+      const ctx = runWsMiddlewares(this.middlewares, {
+        direction: 'receive',
+        event: fullEvent,
+        payload: rawPayload,
+      });
+      handler(ctx.payload as never);
+    });
   }
 
-  /** Creates a deeper channel-scoped client under this prefix. */
+  /** Creates a deeper channel-scoped client under this prefix, inheriting this client's middlewares. */
   public scope<SubPrefix extends string>(subPrefix: SubPrefix): ScopedWebSocketClient<`${Prefix}${SubPrefix}`> {
-    return new ScopedWebSocketClient(this.parent, `${this.channelPrefix}${subPrefix}`);
+    return new ScopedWebSocketClient(this.parent, `${this.channelPrefix}${subPrefix}`, this.middlewares);
   }
 }
 
 /**
- * Configurable WebSocket module for root `@Module({ imports: [WebSocketModule.forRoot(...)] })`.
- * Configures a shared `WebSocketClient` with URL, reconnect/heartbeat options, and optional OpenAPI `x-yaffa-ws` schema validation.
+ * Configurable WebSocket module for root (`WebSocketModule.forRoot(...)`) and feature (`WebSocketModule.forFeature(...)`) modules.
  */
 export class WebSocketModule {
   public static forRoot(config: WebSocketModuleConfig): ModuleWithProviders {
@@ -99,7 +143,7 @@ export class WebSocketModule {
         {
           provide: WebSocketClient,
           useFactory: () => {
-            const { url, schema, schemaUrl, schemaMode, autoConnect, ...connectOpts } = config;
+            const { url, schema, schemaUrl, schemaMode, autoConnect, middlewares: _mws, ...connectOpts } = config;
             const client = new WebSocketClient();
             if (schema) {
               client.setSchemaValidator(createWsSchemaValidator(schema, schemaMode ?? 'strict'));
@@ -124,5 +168,36 @@ export class WebSocketModule {
     class ConfiguredWebSocketModule {}
 
     return { ngModule: ConfiguredWebSocketModule };
+  }
+
+  /**
+   * Configures a feature-level scoped WebSocket client targeting `config.channel` with optional extra middlewares.
+   * Inherits any global middlewares configured in `WebSocketModule.forRoot()`.
+   */
+  public static forFeature<Prefix extends string>(config: WebSocketFeatureConfig<Prefix>): ModuleWithProviders {
+    const provideToken = config.token ?? ScopedWebSocketClient;
+    @Module({
+      providers: [
+        {
+          provide: provideToken,
+          useFactory: () => {
+            const rootClient = Injector.resolve(WebSocketClient);
+            let rootMiddlewares: WsMiddleware<any, any>[] = [];
+            try {
+              rootMiddlewares = Injector.resolve(WS_MODULE_CONFIG).middlewares ?? [];
+            } catch {
+              // No root WS_MODULE_CONFIG registered
+            }
+            return new ScopedWebSocketClient(rootClient, config.channel, [
+              ...rootMiddlewares,
+              ...(config.middlewares ?? []),
+            ]);
+          },
+        },
+      ],
+    })
+    class FeatureWebSocketModule {}
+
+    return { ngModule: FeatureWebSocketModule };
   }
 }

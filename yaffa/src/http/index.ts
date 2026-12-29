@@ -1,6 +1,14 @@
 export { HttpClient } from './http-client';
 export { HttpModule, HTTP_MODULE_CONFIG, ScopedHttpClient } from './http-module';
-export type { HttpModuleConfig, YaffaApiRoutes, ScopedApiPath } from './http-module';
+export type {
+  HttpModuleConfig,
+  HttpFeatureConfig,
+  OpenApiSchemaSource,
+  YaffaApiRoutes,
+  ScopedApiPath
+} from './http-module';
+export { pipeMiddlewares, bearerAuth, basicAuth, apiKeyAuth } from './middleware';
+export type { HttpMiddleware } from './middleware';
 export { HttpError } from './helpers';
 export {
   ApiSchemaValidationError,
