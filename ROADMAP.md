@@ -2,7 +2,7 @@
 
 ## Core Runtime & Architecture
 - [x] **Client bundle optimization**: It would be nice if we can split up the client bundle in multiple smaller chunks. They should be stable meaning that for the same input they result in the same output. That would be ideal as we can add a hash checksum and only update bundles which we actually need and can cache bundles which haven't been changed in builds
-- [ ] **In-Page DevTools Overlay**: Visual component tree, live state editor, route inspector, DI graph, and render profiler powered by `window.__YAFFA__`.
+- [x] **In-Page DevTools Overlay**: Visual component tree, live state editor, route inspector, DI graph, and render profiler powered by `window.__YAFFA__`.
 
 ## Router & Data
 - [ ] **build-in websocket support**: next to HttpClient also have a WebsocketClient which handles back-and-forth between a ws server and connected components

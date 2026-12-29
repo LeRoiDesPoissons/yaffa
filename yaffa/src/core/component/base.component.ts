@@ -6,6 +6,7 @@ import { YAFFA_ERROR_EVENT, YaffaErrorEventDetail } from "../boundaries/error-bo
 import { DIContainer, Injector } from "../di";
 import type { Provider, ProviderToken } from "../di/types";
 import { hmrRegistry } from "./hmr";
+import { recordRender } from "../devtools/profiler";
 import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { effect } from "../reactivity/effect";
 import { resource } from "../reactivity/resource";
@@ -602,11 +603,15 @@ export abstract class BaseComponent extends SafeHTMLElement {
 
   private __runReactiveUpdate() {
     cleanupSubscriber(this.__triggerUpdate);
+    const start = typeof performance !== 'undefined' ? performance.now() : 0;
     try {
       reactiveContext.runWith(this.__triggerUpdate, () => {
         this.__applyHostBindings();
         this.__update();
       });
+      if (typeof performance !== 'undefined') {
+        recordRender(this.tagName.toLowerCase(), performance.now() - start);
+      }
     } catch (err) {
       this.__dispatchComponentError(err);
     }

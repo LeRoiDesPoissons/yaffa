@@ -1,6 +1,8 @@
 import { hmrRegistry } from "../component/hmr";
 import { Injector } from "../di";
 import { pipeRegistry } from "../pipes";
+import { mountDevToolsOverlay } from "./devtools-overlay";
+import { getRenderStats, resetRenderStats } from "./profiler";
 
 export function attachDevtools(): void {
   if (typeof window === 'undefined') return;
@@ -14,6 +16,15 @@ export function attachDevtools(): void {
       return result;
     },
     injector: Injector,
-    pipes: pipeRegistry
+    pipes: pipeRegistry,
+    profiler: {
+      stats: getRenderStats,
+      reset: resetRenderStats
+    },
+    openOverlay: () => {
+      const el = mountDevToolsOverlay();
+      el?.toggle(true);
+      return el;
+    }
   };
 }
