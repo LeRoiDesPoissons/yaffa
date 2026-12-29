@@ -28,18 +28,16 @@ export type ScopedWsEvent<Prefix extends string> =
         [K in RegisteredWsEvent]: K extends `${Prefix}${infer Rest}` ? Rest : never;
       }[RegisteredWsEvent];
 
-export interface WebSocketModuleConfig extends WebSocketConnectOptions {
+import type { OpenApiSchemaSource } from '../http/http-module';
+
+export type WebSocketModuleConfig = WebSocketConnectOptions & {
   /** WebSocket server URL (e.g. `'wss://api.example.com/ws'`). */
   url: string;
-  /** Optional OpenAPI 3.x document containing `x-yaffa-ws` channel definitions. */
-  schema?: OpenApiDocument;
-  /** Optional URL from which to fetch the OpenAPI 3.x JSON spec at runtime (e.g. `'/api/openapi.json'`). */
-  schemaUrl?: string;
   /** Runtime validation mode for WebSocket payloads (defaults to `'strict'`). */
   schemaMode?: ApiSchemaValidationMode;
   /** Whether to immediately open the WebSocket connection on creation (defaults to `false`). */
   autoConnect?: boolean;
-}
+} & OpenApiSchemaSource;
 
 export const WS_MODULE_CONFIG = new InjectionToken<WebSocketModuleConfig>('WS_MODULE_CONFIG');
 
@@ -92,6 +90,9 @@ export class ScopedWebSocketClient<Prefix extends string = string> {
  */
 export class WebSocketModule {
   public static forRoot(config: WebSocketModuleConfig): ModuleWithProviders {
+    if (config.schema && config.schemaUrl) {
+      throw new Error('[yaffa/ws] WebSocketModule.forRoot() accepts either `schema` or `schemaUrl`, not both.');
+    }
     @Module({
       providers: [
         { provide: WS_MODULE_CONFIG, useValue: config },

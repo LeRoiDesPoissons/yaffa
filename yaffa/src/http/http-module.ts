@@ -30,18 +30,26 @@ export type ScopedApiPath<Prefix extends string> =
             : never;
       }[keyof YaffaApiRoutes & string];
 
-export interface HttpModuleConfig {
+export type OpenApiSchemaSource =
+  | {
+      /** OpenAPI 3.x document used for runtime request/response validation. Cannot be combined with `schemaUrl`. */
+      schema?: OpenApiDocument;
+      schemaUrl?: never;
+    }
+  | {
+      schema?: never;
+      /** URL from which to fetch the OpenAPI 3.x JSON spec at runtime (e.g. `'/api/openapi.json'`). Cannot be combined with `schema`. */
+      schemaUrl?: string;
+    };
+
+export type HttpModuleConfig = {
   /** Base URL prepended to all relative requests (e.g. `'/api'` or `'https://api.example.com'`). */
   baseUrl?: string;
   /** Default headers merged into every request. */
   headers?: Record<string, string>;
-  /** OpenAPI 3.x document used for runtime request/response validation. */
-  schema?: OpenApiDocument;
-  /** URL from which to fetch the OpenAPI 3.x JSON spec at runtime (e.g. `'/api/openapi.json'`). */
-  schemaUrl?: string;
   /** Validation mode when `schema` or `schemaUrl` is provided (defaults to `'strict'`). */
   schemaMode?: ApiSchemaValidationMode;
-}
+} & OpenApiSchemaSource;
 
 export const HTTP_MODULE_CONFIG = new InjectionToken<HttpModuleConfig>('HTTP_MODULE_CONFIG');
 
@@ -102,6 +110,9 @@ export class ScopedHttpClient<Prefix extends string = string> {
  */
 export class HttpModule {
   public static forRoot(config: HttpModuleConfig): ModuleWithProviders {
+    if (config.schema && config.schemaUrl) {
+      throw new Error('[yaffa/http] HttpModule.forRoot() accepts either `schema` or `schemaUrl`, not both.');
+    }
     @Module({
       providers: [
         { provide: HTTP_MODULE_CONFIG, useValue: config },
