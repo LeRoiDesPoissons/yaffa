@@ -1,0 +1,80 @@
+{
+  "name": "@leroidespoissons/yaffa",
+  "version": "1.1.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LeRoiDesPoissons/yaffa.git",
+    "directory": "yaffa"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "bin": {
+    "yaffa": "./dist/cli/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./router": {
+      "types": "./dist/router/index.d.ts",
+      "import": "./dist/router/index.js"
+    },
+    "./store": {
+      "types": "./dist/store/index.d.ts",
+      "import": "./dist/store/index.js"
+    },
+    "./http": {
+      "types": "./dist/http/index.d.ts",
+      "import": "./dist/http/index.js"
+    },
+    "./forms": {
+      "types": "./dist/forms/index.d.ts",
+      "import": "./dist/forms/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    },
+    "./vite": {
+      "types": "./dist/compiler/vite-plugin.d.ts",
+      "import": "./dist/compiler/vite-plugin.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "prepack": "yarn build",
+    "release": "yarn test && yarn build && npm publish",
+    "release:patch": "npm version patch --no-git-tag-version && yarn release",
+    "release:minor": "npm version minor --no-git-tag-version && yarn release",
+    "release:major": "npm version major --no-git-tag-version && yarn release",
+    "publish:wiki": "node scripts/publish-wiki.ts"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0 || ^6.0.0 || ^7.0.0",
+    "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"
+  },
+  "dependencies": {
+    "@babel/generator": "8.1.9",
+    "@babel/parser": "8.1.9",
+    "@babel/traverse": "8.1.8",
+    "@babel/types": "8.1.8",
+    "ts-morph": "29.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.13",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "happy-dom": "21.0.4"
+  },
+  "packageManager": "yarn@1.22.22"
+}

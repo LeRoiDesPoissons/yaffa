@@ -60,7 +60,8 @@ Flags: `--dry-run` (preview without writing), `--skip-tests` (omit `.spec.ts` on
 #### 2. Configure vite.config.ts (with Dev Proxy)
 
 ```typescript
-import { defineConfig } from 'vitest/config';
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite';
 import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({

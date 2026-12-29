@@ -43,7 +43,8 @@ Enable `experimentalDecorators` and disable `useDefineForClassFields` so class f
 Register `YaffaPlugin()` and exclude `YAFFA` from `optimizeDeps` so singleton registries (`Injector`, `Router`, `pipeRegistry`) are never duplicated during dev pre-bundling:
 
 ```typescript
-import { defineConfig } from 'vitest/config';
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite';
 import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({
