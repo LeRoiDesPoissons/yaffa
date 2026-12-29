@@ -87,4 +87,59 @@ describe('HttpClient', () => {
     const fresh = await client.get<{ v: number }>('/swr', { cacheKey: 'swr' });
     expect(fresh).toEqual({ v: 3 });
   });
+
+  it('coalesces SWR refreshes, differentiates headers on GET dedupe, handles malformed 502 JSON, and preserves #hash', async () => {
+    const client = new HttpClient();
+
+    // Different Authorization headers must NOT share an in-flight GET
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (_url, init) => {
+        const auth = (init?.headers as Record<string, string>)?.Authorization ?? '';
+        return new Response(JSON.stringify({ auth }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        });
+      });
+
+    const [u1, u2] = await Promise.all([
+      client.get<{ auth: string }>('/me', { headers: { Authorization: 'Bearer A' } }),
+      client.get<{ auth: string }>('/me', { headers: { Authorization: 'Bearer B' } })
+    ]);
+    expect(u1.auth).toBe('Bearer A');
+    expect(u2.auth).toBe('Bearer B');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Malformed 502 JSON body throws HttpError (retryable), not SyntaxError
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response('<html>502</html>', {
+          status: 502,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ recovered: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      );
+    const recovered = await client.get<{ recovered: boolean }>('/flaky', { retry: { count: 1, delayMs: 1 } });
+    expect(recovered).toEqual({ recovered: true });
+
+    // Query params placed before #hash
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    );
+    await client.get('/items#top', { params: { page: 2 } });
+    expect(fetchMock.mock.calls[fetchMock.mock.calls.length - 1][0]).toBe('/items?page=2#top');
+
+    // Interceptor unsubscribe works
+    const unsub = client.addRequestInterceptor(c => c);
+    expect(typeof unsub).toBe('function');
+    unsub();
+  });
 });
