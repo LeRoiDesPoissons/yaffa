@@ -1,12 +1,17 @@
 import { currentLocale } from "../i18n/locale";
 import { PipeTransform } from "./types";
 
+const MAX_FORMATTER_CACHE = 200;
 const currencyFormatterCache = new Map<string, Intl.NumberFormat>();
 
 function getCurrencyFormatter(locale: string, currency: string): Intl.NumberFormat {
   const key = `${locale}::${currency}`;
   let formatter = currencyFormatterCache.get(key);
   if (!formatter) {
+    if (currencyFormatterCache.size >= MAX_FORMATTER_CACHE) {
+      const oldest = currencyFormatterCache.keys().next().value;
+      if (oldest !== undefined) currencyFormatterCache.delete(oldest);
+    }
     formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
     currencyFormatterCache.set(key, formatter);
   }
@@ -33,10 +38,15 @@ const builtinPipes = new Map<string, PipeTransform>([
     'currency',
     {
       transform: (v: unknown, currency = 'USD', locale?: unknown) => {
+        if (v === null || v === undefined || v === '' || typeof v === 'boolean') return '';
         const num = Number(v);
         if (Number.isNaN(num)) return '';
         const resolvedLocale = typeof locale === 'string' && locale ? locale : currentLocale();
-        return getCurrencyFormatter(resolvedLocale, String(currency)).format(num);
+        try {
+          return getCurrencyFormatter(resolvedLocale, String(currency || 'USD')).format(num);
+        } catch {
+          return String(num);
+        }
       }
     }
   ],
@@ -59,7 +69,7 @@ const builtinPipes = new Map<string, PipeTransform>([
 ]);
 
 /**
- * Global registry of built-in (`uppercase`, `lowercase`, `json`, `currency`, `date`) and custom `@Pipe()` transforms.
+ * Global registry of built-in (`uppercase`, `lowercase`, `json`, `currency`, `date`, `number`, `translate`) and custom `@Pipe()` transforms.
  */
 export const pipeRegistry = {
   register(name: string, pipe: PipeTransform): void {

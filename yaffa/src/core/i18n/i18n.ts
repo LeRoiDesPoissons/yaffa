@@ -1,16 +1,19 @@
 import { currentLocale } from './locale';
 import { pipeRegistry } from '../pipes/pipe-registry';
+import { ref } from '../reactivity/ref';
 
 export { currentLocale };
 
 const translations = new Map<string, Record<string, string>>();
+const translationsVersion = ref(0);
 
 /**
  * Registers a dictionary of translation key-value pairs for the given locale.
  */
 export function registerTranslations(locale: string, messages: Record<string, string>): void {
-  const existing = translations.get(locale) ?? {};
-  translations.set(locale, { ...existing, ...messages });
+  const existing = translations.get(locale) ?? Object.create(null);
+  translations.set(locale, Object.assign(Object.create(null), existing, messages));
+  translationsVersion.update(v => v + 1);
 }
 
 /**
@@ -30,37 +33,48 @@ export function getLocale(): string {
 
 /**
  * Translates a message key using the active locale (or an explicit `locale` override),
- * interpolating `{param}` placeholders.
- *
- * @example
- * ```ts
- * registerTranslations('nl-NL', { greeting: 'Hallo {name}!' });
- * setLocale('nl-NL');
- * t('greeting', { name: 'Yaffa' }); // 'Hallo Yaffa!'
- * ```
+ * falling back per-key to the base language tag (e.g. `en-US` -> `en`) and interpolating `{param}` placeholders.
  */
 export function t(
   key: string,
   params?: Record<string, string | number>,
   locale?: string
 ): string {
+  // Subscribe to translation dictionary updates
+  translationsVersion();
   const activeLocale = locale ?? currentLocale();
-  const dict = translations.get(activeLocale) ?? translations.get(activeLocale.split('-')[0]);
-  let template = dict?.[key] ?? key;
+  const exactDict = translations.get(activeLocale);
+  const baseLocale = activeLocale.includes('-') ? activeLocale.split('-')[0] : '';
+  const baseDict = baseLocale ? translations.get(baseLocale) : undefined;
+
+  let template: string;
+  if (exactDict && Object.prototype.hasOwnProperty.call(exactDict, key)) {
+    template = exactDict[key];
+  } else if (baseDict && Object.prototype.hasOwnProperty.call(baseDict, key)) {
+    template = baseDict[key];
+  } else {
+    template = key;
+  }
+
   if (params) {
     template = template.replace(/\{(\w+)\}/g, (_, k: string) =>
-      k in params ? String(params[k]) : `{${k}}`
+      Object.prototype.hasOwnProperty.call(params, k) ? String(params[k]) : `{${k}}`
     );
   }
   return template;
 }
 
+const MAX_FORMATTER_CACHE = 200;
 const numberFormatterCache = new Map<string, Intl.NumberFormat>();
 
 function getNumberFormatter(locale: string, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
   const key = `${locale}:${options ? JSON.stringify(options) : ''}`;
   let fmt = numberFormatterCache.get(key);
   if (!fmt) {
+    if (numberFormatterCache.size >= MAX_FORMATTER_CACHE) {
+      const oldest = numberFormatterCache.keys().next().value;
+      if (oldest !== undefined) numberFormatterCache.delete(oldest);
+    }
     fmt = new Intl.NumberFormat(locale, options);
     numberFormatterCache.set(key, fmt);
   }
@@ -70,8 +84,9 @@ function getNumberFormatter(locale: string, options?: Intl.NumberFormatOptions):
 // Register locale-aware `number` and `translate` pipes
 pipeRegistry.register('number', {
   transform(val: unknown, locale?: unknown, minFrac?: unknown, maxFrac?: unknown) {
+    if (val === null || val === undefined || val === '' || typeof val === 'boolean') return '';
     const num = Number(val);
-    if (Number.isNaN(num)) return String(val ?? '');
+    if (Number.isNaN(num)) return String(val);
     const loc = typeof locale === 'string' && locale ? locale : currentLocale();
     const opts: Intl.NumberFormatOptions = {};
     if (typeof minFrac === 'number') opts.minimumFractionDigits = minFrac;
