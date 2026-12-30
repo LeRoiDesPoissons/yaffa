@@ -523,8 +523,14 @@ export class HttpClient {
   }
 
   private async executeSingleAttempt<T>(initialConfig: HttpRequestConfig): Promise<T> {
+    const initialUrl =
+      this.baseUrl && (/^(?:https?:)?\/\//i.test(this.baseUrl))
+        ? this.buildUrl(initialConfig.url)
+        : initialConfig.url;
+
     let config: HttpRequestConfig = {
       ...initialConfig,
+      url: initialUrl,
       headers: mergeHeadersCaseInsensitive(this.defaultHeaders, initialConfig.headers)
     };
 

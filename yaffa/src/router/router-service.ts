@@ -182,19 +182,23 @@ export class RouterService {
 
   /** Builds a relative URL string by applying optional `query` parameters (with optional merge against current URL). */
   public buildUrl(to: RegisteredRoutePath, query?: QueryParams, mergeQuery = false): string {
-    const trimmed = String(to ?? '').trim();
-    if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed) && !/^https?:/i.test(trimmed)) {
+    const cleaned = String(to ?? '').replace(/[\u0000-\u001f\u007f]+/g, '').trim();
+    const schemeTest = cleaned.replace(/\s+/g, '');
+    if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(schemeTest) && !/^https?:/i.test(schemeTest)) {
       return '#';
     }
     const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
     let url: URL;
     try {
-      url = new URL(trimmed, baseOrigin);
+      url = new URL(cleaned, baseOrigin);
     } catch {
       return '#';
     }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return '#';
+    }
     if (url.origin !== baseOrigin) {
-      return trimmed;
+      return cleaned;
     }
 
     if (mergeQuery && typeof window !== 'undefined') {

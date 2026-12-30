@@ -189,7 +189,12 @@ export function xsrfMiddleware(
       .find(c => c.startsWith(prefix));
     if (!match) return config;
 
-    const token = decodeURIComponent(match.slice(prefix.length));
+    let token: string;
+    try {
+      token = decodeURIComponent(match.slice(prefix.length));
+    } catch {
+      token = match.slice(prefix.length);
+    }
     return {
       ...config,
       headers: {
@@ -209,6 +214,7 @@ export function refreshAuthInterceptor(options: {
   refreshToken: () => Promise<string | null | undefined>;
   headerName?: string;
   tokenPrefix?: string;
+  allowedOrigins?: string[];
 }): (
   response: Response,
   config?: HttpRequestConfig,
@@ -220,10 +226,15 @@ export function refreshAuthInterceptor(options: {
 
   return async (
     response: Response,
-    _config?: HttpRequestConfig,
+    config?: HttpRequestConfig,
     retry?: (overrideHeaders?: Record<string, string>) => Promise<Response>
   ): Promise<Response> => {
     if (response.status !== 401 || (!response.url && !retry)) return response;
+
+    const targetUrl = config?.url || response.url;
+    if (targetUrl && !isAllowedOrigin(targetUrl, options.allowedOrigins)) {
+      return response;
+    }
 
     if (!pendingRefresh) {
       pendingRefresh = options.refreshToken().finally(() => {
@@ -343,6 +354,7 @@ export function oauth2Auth(options: {
   });
   const responseMiddleware = refreshAuthInterceptor({
     headerName,
+    allowedOrigins: options.allowedOrigins,
     refreshToken: async () => {
       try {
         const next = await options.refreshAccessToken();

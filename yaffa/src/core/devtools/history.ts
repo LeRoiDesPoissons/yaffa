@@ -187,7 +187,7 @@ export function recordDevToolsRequest(
 
   recordDevToolsEvent({
     type: req.kind === 'ws' ? 'ws' : 'request',
-    label: `${req.method} ${req.url}${req.status !== undefined ? ` (${req.status})` : ''}`,
+    label: `${req.method} ${sanitizedUrl}${req.status !== undefined ? ` (${req.status})` : ''}`,
     detail: entry,
   });
 

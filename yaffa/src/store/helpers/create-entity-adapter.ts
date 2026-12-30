@@ -42,9 +42,15 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     } as unknown as EntityState<T, Id> & Partial<Extra>;
   }
 
+const FORBIDDEN_ENTITY_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeEntityId(id: string | number): boolean {
+  return !FORBIDDEN_ENTITY_IDS.has(String(id));
+}
+
   function addOne<S extends EntityState<T, Id>>(state: S, entity: T): S {
     const id = selectId(entity);
-    if (Object.prototype.hasOwnProperty.call(state.entities, id)) return state;
+    if (!isSafeEntityId(id) || Object.prototype.hasOwnProperty.call(state.entities, id)) return state;
     const entities = { ...state.entities, [id]: entity };
     const ids = sortIds([...state.ids, id], entities);
     return { ...state, ids, entities };
@@ -56,7 +62,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     const newIds: Id[] = [];
     for (const item of items) {
       const id = selectId(item);
-      if (!Object.prototype.hasOwnProperty.call(entities, id)) {
+      if (isSafeEntityId(id) && !Object.prototype.hasOwnProperty.call(entities, id)) {
         entities[id] = item;
         newIds.push(id);
       }
@@ -71,6 +77,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     const addedIds: Id[] = [];
     for (const item of items) {
       const id = selectId(item);
+      if (!isSafeEntityId(id)) continue;
       if (!Object.prototype.hasOwnProperty.call(entities, id)) {
         addedIds.push(id);
       }
@@ -87,7 +94,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     let changed = false;
     const entities = { ...state.entities };
     for (const update of updates) {
-      if (!Object.prototype.hasOwnProperty.call(entities, update.id)) continue;
+      if (!isSafeEntityId(update.id) || !Object.prototype.hasOwnProperty.call(entities, update.id)) continue;
       entities[update.id] = { ...entities[update.id], ...update.changes };
       changed = true;
     }
@@ -101,7 +108,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     let changed = false;
     const entities = { ...state.entities };
     for (const id of toRemove) {
-      if (Object.prototype.hasOwnProperty.call(entities, id)) {
+      if (isSafeEntityId(id) && Object.prototype.hasOwnProperty.call(entities, id)) {
         delete entities[id];
         changed = true;
       }
@@ -112,6 +119,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
 
   function upsertOne<S extends EntityState<T, Id>>(state: S, entity: T): S {
     const id = selectId(entity);
+    if (!isSafeEntityId(id)) return state;
     const exists = Object.prototype.hasOwnProperty.call(state.entities, id);
     const entities = { ...state.entities, [id]: entity };
     const ids = sortIds(exists ? state.ids : [...state.ids, id], entities);
@@ -122,7 +130,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     state: S,
     update: { id: Id; changes: Partial<T> }
   ): S {
-    if (!Object.prototype.hasOwnProperty.call(state.entities, update.id)) return state;
+    if (!isSafeEntityId(update.id) || !Object.prototype.hasOwnProperty.call(state.entities, update.id)) return state;
     const existing = state.entities[update.id];
     const updated = { ...existing, ...update.changes };
     const entities = { ...state.entities, [update.id]: updated };
@@ -131,7 +139,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
   }
 
   function removeOne<S extends EntityState<T, Id>>(state: S, id: Id): S {
-    if (!Object.prototype.hasOwnProperty.call(state.entities, id)) return state;
+    if (!isSafeEntityId(id) || !Object.prototype.hasOwnProperty.call(state.entities, id)) return state;
     const entities = { ...state.entities };
     delete entities[id];
     const ids = state.ids.filter(existingId => existingId !== id);
@@ -143,6 +151,7 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     const ids: Id[] = [];
     for (const item of items) {
       const id = selectId(item);
+      if (!isSafeEntityId(id)) continue;
       if (!Object.prototype.hasOwnProperty.call(entities, id)) {
         ids.push(id);
       }

@@ -17,19 +17,46 @@ export class RouterLink extends SafeHTMLElement {
   private _replace: boolean | null = null;
   private _mergeQuery: boolean | null = null;
 
+  private sanitizeTargetUrl(raw: string): string | null {
+    const cleaned = raw.replace(/[\u0000-\u001f\u007f]+/g, '').trim();
+    if (!cleaned) return null;
+    // Strip embedded whitespace/tabs when testing for dangerous schemes
+    const schemeTest = cleaned.replace(/\s+/g, '');
+    if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(schemeTest) && !/^https?:/i.test(schemeTest)) {
+      return null;
+    }
+    return cleaned;
+  }
+
   private handleClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    e.preventDefault();
-    const to = this.getAttribute('to');
-    if (to) {
-      void Router.navigate(to as RegisteredRoutePath, {
-        query: this.resolvedQuery,
-        replace: this.replace,
-        mergeQuery: this.mergeQuery
-      });
+    const rawTo = this.getAttribute('to');
+    if (!rawTo) return;
+    const cleaned = this.sanitizeTargetUrl(rawTo);
+    if (!cleaned) {
+      e.preventDefault();
+      return;
     }
+    if (typeof window !== 'undefined' && (/^https?:\/\//i.test(cleaned) || cleaned.startsWith('//'))) {
+      try {
+        const targetOrigin = new URL(cleaned, window.location.origin).origin;
+        if (targetOrigin !== window.location.origin) {
+          // Allow browser to handle external cross-origin navigation natively
+          return;
+        }
+      } catch {
+        e.preventDefault();
+        return;
+      }
+    }
+    e.preventDefault();
+    void Router.navigate(cleaned as RegisteredRoutePath, {
+      query: this.resolvedQuery,
+      replace: this.replace,
+      mergeQuery: this.mergeQuery
+    });
   };
 
   private handlePrefetch = () => {
@@ -155,17 +182,16 @@ export class RouterLink extends SafeHTMLElement {
       this.anchor.setAttribute('href', '#');
       return;
     }
-    const trimmed = to.trim();
-    // Block dangerous URI schemes (javascript:, data:, vbscript:, etc.)
-    if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed) && !/^https?:/i.test(trimmed)) {
+    const cleaned = this.sanitizeTargetUrl(to);
+    if (!cleaned) {
       this.anchor.setAttribute('href', '#');
       return;
     }
     const query = this.resolvedQuery;
     const href =
       query || this.mergeQuery
-        ? Router.buildUrl(to as RegisteredRoutePath, query, this.mergeQuery)
-        : trimmed;
+        ? Router.buildUrl(cleaned as RegisteredRoutePath, query, this.mergeQuery)
+        : cleaned;
     this.anchor.setAttribute('href', href);
   }
 }
