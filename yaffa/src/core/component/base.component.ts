@@ -7,7 +7,7 @@ import { DIContainer, Injector } from "../di";
 import type { Provider, ProviderToken } from "../di/types";
 import { hmrRegistry } from "./hmr";
 import { recordRender } from "../devtools/profiler";
-import { cleanupSubscriber, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
+import { cleanupSubscriber, notifySubscribers, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { effect } from "../reactivity/effect";
 import { resource } from "../reactivity/resource";
 import type { ResourceState } from "../reactivity/types";
@@ -73,14 +73,23 @@ function findPropertyDescriptor(obj: object, prop: PropertyKey): { owner: object
   return undefined;
 }
 
+let nativeDomProtos: Set<object> | null = null;
+function getNativeDomProtos(): Set<object> {
+  if (nativeDomProtos) return nativeDomProtos;
+  nativeDomProtos = new Set<object>();
+  if (typeof HTMLElement !== 'undefined') {
+    let cursor: object | null = SafeHTMLElement.prototype;
+    while (cursor) {
+      nativeDomProtos.add(cursor);
+      cursor = Object.getPrototypeOf(cursor);
+    }
+  }
+  return nativeDomProtos;
+}
+
 function isNativeDomOwner(owner: object): boolean {
   if (typeof HTMLElement === 'undefined') return false;
-  let cursor: object | null = SafeHTMLElement.prototype;
-  while (cursor) {
-    if (cursor === owner) return true;
-    cursor = Object.getPrototypeOf(cursor);
-  }
-  return false;
+  return getNativeDomProtos().has(owner);
 }
 
 function createReactive<T extends object>(
@@ -113,8 +122,8 @@ function createReactive<T extends object>(
 
   const trigger = (prop: PropertyKey) => {
     const subs = propSubscribers.get(prop);
-    if (subs) {
-      Array.from(subs).forEach(fn => fn());
+    if (subs && subs.size > 0) {
+      notifySubscribers(subs);
     }
   };
 
@@ -128,8 +137,9 @@ function createReactive<T extends object>(
       track(prop);
 
       let getReceiver: unknown = receiver;
-      if (isHostElement) {
-        const found = findPropertyDescriptor(obj, prop);
+      let found: { owner: object; desc: PropertyDescriptor } | undefined;
+      if (isHostElement && !Object.prototype.hasOwnProperty.call(obj, prop)) {
+        found = findPropertyDescriptor(obj, prop);
         if (found && isNativeDomOwner(found.owner)) {
           getReceiver = obj;
         }
@@ -148,14 +158,15 @@ function createReactive<T extends object>(
         ) {
           return val;
         }
-        const cachedBound = boundMethods.get(prop);
-        if (cachedBound) return cachedBound;
-        const found = findPropertyDescriptor(obj, prop);
+        const cached = boundMethods.get(prop);
+        if (cached && (cached as unknown as { __raw?: Function }).__raw === val) return cached;
+        if (!found) found = findPropertyDescriptor(obj, prop);
         const bindTarget =
           found && isNativeDomOwner(found.owner) && !(prop in BaseComponent.prototype)
             ? obj
             : proxy;
-        const bound = val.bind(bindTarget);
+        const bound = val.bind(bindTarget) as Function & { __raw?: Function };
+        bound.__raw = val;
         boundMethods.set(prop, bound);
         return bound;
       }
@@ -173,11 +184,15 @@ function createReactive<T extends object>(
         typeof prop === 'string' &&
         Boolean((obj as unknown as ComponentInternal).__inputProps?.has(prop));
       const result = Reflect.set(obj, prop, value, isHostElement ? obj : receiver);
+      boundMethods.delete(prop);
       if (!Object.is(oldVal, value)) {
         if (onPropChange && typeof prop === 'string' && !isHostInputProp) {
           onPropChange(prop, value, oldVal);
         }
-        trigger(prop);
+        // @Prop/@Model setters already call __recordInputChange -> __triggerProp(prop)
+        if (!isHostInputProp) {
+          trigger(prop);
+        }
         if (Array.isArray(obj) && obj.length !== prevLen) {
           trigger('length');
         }
@@ -194,6 +209,7 @@ function createReactive<T extends object>(
       const prevLen = Array.isArray(obj) ? obj.length : -1;
       const result = Reflect.deleteProperty(obj, prop);
       if (hadKey && result) {
+        boundMethods.delete(prop);
         if (onPropChange && typeof prop === 'string') {
           onPropChange(prop, undefined, oldVal);
         }
@@ -235,7 +251,10 @@ export abstract class BaseComponent extends SafeHTMLElement {
 
   constructor() {
     super();
-    this.__root = this.attachShadow({ mode: 'open' });
+    this.__root =
+      typeof this.attachShadow === 'function'
+        ? this.attachShadow({ mode: 'open' })
+        : ({ innerHTML: '', adoptedStyleSheets: [] } as unknown as ShadowRoot);
 
     const ctorProviders = (this.constructor as unknown as { __providers?: Provider[] }).__providers;
     if (ctorProviders && ctorProviders.length > 0) {
@@ -584,6 +603,7 @@ export abstract class BaseComponent extends SafeHTMLElement {
         // Keep aborting remaining resources
       }
     }
+    this.__resources.clear();
 
     this.__teardownMount();
 
@@ -596,6 +616,11 @@ export abstract class BaseComponent extends SafeHTMLElement {
       }
     }
 
+    if (this.__componentSheet && Array.isArray(this.__root.adoptedStyleSheets)) {
+      this.__root.adoptedStyleSheets = this.__root.adoptedStyleSheets.filter(
+        s => s !== this.__componentSheet
+      );
+    }
     this.__root.innerHTML = '';
     this.__componentSheet = null;
     this.__isMounted = false;

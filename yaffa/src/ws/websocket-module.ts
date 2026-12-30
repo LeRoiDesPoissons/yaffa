@@ -1,5 +1,5 @@
 import { Injector, InjectionToken, toSignal } from '../core';
-import type { Ref, ToSignalOptions } from '../core';
+import type { ReadonlyRef, ToSignalOptions } from '../core';
 import { Module } from '../core/module/decorators';
 import type { ModuleWithProviders } from '../core/module/types';
 import type { OpenApiSchemaSource } from '../http/http-module';
@@ -135,7 +135,7 @@ export class ScopedWebSocketClient<Prefix extends string = string> {
     component: object | null | undefined,
     event: E,
     options: ToSignalOptions<WsReceivePayload<`${Prefix}${E}` & RegisteredWsEvent>, R>
-  ): Ref<R> {
+  ): ReadonlyRef<R> & { dispose: () => void } {
     return toSignal(component, cb => this.on(event, cb), options);
   }
 

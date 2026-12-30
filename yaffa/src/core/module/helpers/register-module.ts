@@ -42,54 +42,62 @@ export function registerModule(
   const eagerClasses: Constructor[] = [];
   const routeEntries: Array<{ moduleClass: Constructor; basePath: string; routes: Route[] }> = [];
   const newlyRegisteredModules: Constructor[] = [];
+  const visiting = new Set<Constructor>();
 
   function collect(entry: ModuleImport, basePath: string) {
     const isWrapper = typeof entry === 'object' && 'ngModule' in entry;
     const moduleClass = isWrapper ? entry.ngModule : entry;
+    if (visiting.has(moduleClass)) return;
+    visiting.add(moduleClass);
     const effectiveBasePath = isWrapper
       ? Router.joinPaths(basePath, entry.basePath || '')
       : basePath;
 
     const meta = (moduleClass as ModuleConstructor).__moduleMeta;
     if (!meta) {
+      visiting.delete(moduleClass);
       throw new Error(`[YAFFA] ${moduleClass.name} is not decorated with @Module()`);
     }
 
-    if (!registeredModules.has(moduleClass)) {
-      registeredModules.add(moduleClass);
-      newlyRegisteredModules.push(moduleClass);
+    try {
+      if (!registeredModules.has(moduleClass)) {
+        registeredModules.add(moduleClass);
+        newlyRegisteredModules.push(moduleClass);
 
-      meta.imports?.forEach(importedMod => collect(importedMod, effectiveBasePath));
+        meta.imports?.forEach(importedMod => collect(importedMod, effectiveBasePath));
 
-      meta.providers?.forEach(provider => {
-        Injector.registerProvider(provider);
-        if (typeof provider === 'function') {
-          eagerClasses.push(provider);
-        }
-      });
-
-      meta.declarations?.forEach(comp => {
-        const selector = (comp as ComponentConstructor).__selector;
-        if (!selector) {
-          throw new Error(
-            `[YAFFA] ${comp.name} is declared in ${moduleClass.name} but missing @Component()`
-          );
-        }
-      });
-    } else if (meta.imports) {
-      meta.imports.forEach(importedMod => collect(importedMod, effectiveBasePath));
-    }
-
-    if (options.registerRoutes !== false && meta.routes && meta.routes.length > 0) {
-      const mountKey = getMountKey(moduleClass, effectiveBasePath);
-      if (!registeredRouteMounts.has(mountKey)) {
-        registeredRouteMounts.add(mountKey);
-        routeEntries.push({
-          moduleClass,
-          basePath: effectiveBasePath,
-          routes: meta.routes
+        meta.providers?.forEach(provider => {
+          Injector.registerProvider(provider);
+          if (typeof provider === 'function') {
+            eagerClasses.push(provider);
+          }
         });
+
+        meta.declarations?.forEach(comp => {
+          const selector = (comp as ComponentConstructor).__selector;
+          if (!selector) {
+            throw new Error(
+              `[YAFFA] ${comp.name} is declared in ${moduleClass.name} but missing @Component()`
+            );
+          }
+        });
+      } else if (meta.imports) {
+        meta.imports.forEach(importedMod => collect(importedMod, effectiveBasePath));
       }
+
+      if (options.registerRoutes !== false && meta.routes && meta.routes.length > 0) {
+        const mountKey = getMountKey(moduleClass, effectiveBasePath);
+        if (!registeredRouteMounts.has(mountKey)) {
+          registeredRouteMounts.add(mountKey);
+          routeEntries.push({
+            moduleClass,
+            basePath: effectiveBasePath,
+            routes: meta.routes
+          });
+        }
+      }
+    } finally {
+      visiting.delete(moduleClass);
     }
   }
 

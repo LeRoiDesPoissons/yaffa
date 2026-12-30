@@ -91,7 +91,11 @@ pipeRegistry.register('number', {
     const opts: Intl.NumberFormatOptions = {};
     if (typeof minFrac === 'number') opts.minimumFractionDigits = minFrac;
     if (typeof maxFrac === 'number') opts.maximumFractionDigits = maxFrac;
-    return getNumberFormatter(loc, opts).format(num);
+    try {
+      return getNumberFormatter(loc, opts).format(num);
+    } catch {
+      return String(num);
+    }
   }
 });
 

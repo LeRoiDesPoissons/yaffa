@@ -1,16 +1,20 @@
 import type { Action, Reducer } from '../types';
-import type { ActionCreatorWithPayload, ActionCreatorWithoutPayload } from './create-action';
+import type { ActionCreatorWithPayload, ActionCreatorWithoutPayload, PayloadAction } from './create-action';
 
-type ActionMatcher<A extends Action> =
-  | string
-  | ActionCreatorWithPayload<any, any>
-  | ActionCreatorWithoutPayload<any>
-  | { type: string; match?: (action: Action) => action is A };
-
-export type OnHandler<S> = <A extends Action>(
-  actionCreator: ActionMatcher<A>,
-  handler: (state: S, action: A) => S
-) => void;
+export interface OnHandler<S> {
+  <P, T extends string>(
+    actionCreator: ActionCreatorWithPayload<P, T>,
+    handler: (state: S, action: PayloadAction<P, T>) => S
+  ): void;
+  <T extends string>(
+    actionCreator: ActionCreatorWithoutPayload<T>,
+    handler: (state: S, action: Action<T>) => S
+  ): void;
+  <A extends Action = Action>(
+    actionCreator: string | { type: string; match?: (action: Action) => action is A },
+    handler: (state: S, action: A) => S
+  ): void;
+}
 
 /**
  * Creates a clean reducer without `switch`/`if` boilerplate (NgRx / Redux Toolkit style).
@@ -27,10 +31,10 @@ export function createReducer<S, A extends Action = Action>(
 ): Reducer<S, A> {
   const handlers = new Map<string, (state: S, action: any) => S>();
 
-  const on: OnHandler<S> = (actionCreator, handler) => {
+  const on = ((actionCreator: string | { type: string }, handler: (state: S, action: any) => S) => {
     const type = typeof actionCreator === 'string' ? actionCreator : actionCreator.type;
     handlers.set(type, handler);
-  };
+  }) as OnHandler<S>;
 
   builder(on);
 

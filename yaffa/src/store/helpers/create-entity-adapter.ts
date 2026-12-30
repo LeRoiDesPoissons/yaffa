@@ -51,11 +51,63 @@ export function createEntityAdapter<T, Id extends string | number = string>(
   }
 
   function addMany<S extends EntityState<T, Id>>(state: S, items: T[]): S {
-    let next = state;
+    if (items.length === 0) return state;
+    const entities = { ...state.entities };
+    const newIds: Id[] = [];
     for (const item of items) {
-      next = addOne(next, item);
+      const id = selectId(item);
+      if (!Object.prototype.hasOwnProperty.call(entities, id)) {
+        entities[id] = item;
+        newIds.push(id);
+      }
     }
-    return next;
+    if (newIds.length === 0) return state;
+    return { ...state, ids: sortIds([...state.ids, ...newIds], entities), entities };
+  }
+
+  function upsertMany<S extends EntityState<T, Id>>(state: S, items: T[]): S {
+    if (items.length === 0) return state;
+    const entities = { ...state.entities };
+    const addedIds: Id[] = [];
+    for (const item of items) {
+      const id = selectId(item);
+      if (!Object.prototype.hasOwnProperty.call(entities, id)) {
+        addedIds.push(id);
+      }
+      entities[id] = item;
+    }
+    return { ...state, ids: sortIds([...state.ids, ...addedIds], entities), entities };
+  }
+
+  function updateMany<S extends EntityState<T, Id>>(
+    state: S,
+    updates: Array<{ id: Id; changes: Partial<T> }>
+  ): S {
+    if (updates.length === 0) return state;
+    let changed = false;
+    const entities = { ...state.entities };
+    for (const update of updates) {
+      if (!Object.prototype.hasOwnProperty.call(entities, update.id)) continue;
+      entities[update.id] = { ...entities[update.id], ...update.changes };
+      changed = true;
+    }
+    if (!changed) return state;
+    return { ...state, ids: sortIds(state.ids, entities), entities };
+  }
+
+  function removeMany<S extends EntityState<T, Id>>(state: S, idsToRemove: Id[]): S {
+    if (idsToRemove.length === 0) return state;
+    const toRemove = new Set(idsToRemove);
+    let changed = false;
+    const entities = { ...state.entities };
+    for (const id of toRemove) {
+      if (Object.prototype.hasOwnProperty.call(entities, id)) {
+        delete entities[id];
+        changed = true;
+      }
+    }
+    if (!changed) return state;
+    return { ...state, ids: state.ids.filter(id => !toRemove.has(id)), entities };
   }
 
   function upsertOne<S extends EntityState<T, Id>>(state: S, entity: T): S {
@@ -129,8 +181,11 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     addOne,
     addMany,
     upsertOne,
+    upsertMany,
     updateOne,
+    updateMany,
     removeOne,
+    removeMany,
     setAll,
     removeAll,
     getSelectors,

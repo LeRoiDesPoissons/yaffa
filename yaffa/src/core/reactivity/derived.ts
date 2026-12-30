@@ -26,19 +26,11 @@ export function derived<T>(compute: () => T): ReadonlyRef<T> {
   const onDependencyChange: Subscriber = () => {
     if (dirty) return;
     dirty = true;
-    if (subscribers.size === 0) {
-      cleanupSubscriber(onDependencyChange);
-      return;
-    }
-    const prev = cachedValue;
-    const hadPrev = hasValue;
     cleanupSubscriber(onDependencyChange);
-    cachedValue = reactiveContext.runWith(onDependencyChange, compute);
-    hasValue = true;
-    dirty = false;
-    if (!hadPrev || !Object.is(prev, cachedValue)) {
-      notifySubscribers(subscribers);
-    }
+    if (subscribers.size === 0) return;
+    // Mark all downstream derived nodes dirty first, and queue effects to pull fresh values
+    // after the entire batch/graph has been invalidated (prevents diamond glitches).
+    notifySubscribers(subscribers);
   };
   onDependencyChange.deps = new Set();
   onDependencyChange.isDerived = true;
@@ -48,8 +40,7 @@ export function derived<T>(compute: () => T): ReadonlyRef<T> {
     dirty = true;
   });
 
-  const read = (() => {
-    trackSubscriber(subscribers);
+  const evaluate = (): T => {
     if (dirty) {
       cleanupSubscriber(onDependencyChange);
       cachedValue = reactiveContext.runWith(onDependencyChange, compute);
@@ -57,12 +48,19 @@ export function derived<T>(compute: () => T): ReadonlyRef<T> {
       dirty = false;
     }
     return cachedValue;
+  };
+
+  const read = (() => {
+    trackSubscriber(subscribers);
+    return evaluate();
   }) as ReadonlyRef<T>;
 
   Object.defineProperty(read, 'value', {
     get: () => read(),
     enumerable: true
   });
+
+  read.peek = () => evaluate();
 
   return read;
 }

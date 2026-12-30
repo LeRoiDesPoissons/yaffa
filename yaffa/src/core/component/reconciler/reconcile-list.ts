@@ -39,7 +39,7 @@ export function __reconcileList<T>(
     pools.set(poolId, pool as Map<unknown, KeyedPoolEntry>);
   }
 
-  const list = Array.isArray(items) ? items : Array.from(items);
+  const list = !items ? [] : Array.isArray(items) ? items : Array.from(items);
   const rawKeys = list.map(keyFn);
   const seenCounts = new Map<unknown, number>();
   let hasDuplicates = false;

@@ -27,6 +27,8 @@ export function ref<T>(initialValue: T): Ref<T> {
     enumerable: true
   });
 
+  read.peek = () => value;
+
   read.set = (next: T) => {
     if (!Object.is(value, next)) {
       value = next;

@@ -23,4 +23,4 @@ export type {
   LocalSyncHandle,
 } from './helpers';
 export { effectActionMiddleware } from './middleware';
-export type { Action, EffectAction, Reducer, Listener, Middleware } from './types';
+export type { Action, EffectAction, Reducer, Listener, Middleware, Dispatch, NextDispatch, ConnectableComponent } from './types';

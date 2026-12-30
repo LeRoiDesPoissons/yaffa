@@ -1,5 +1,5 @@
 import { batch, Injectable, ref, toSignal } from '../core';
-import type { Ref, ToSignalOptions } from '../core';
+import type { ReadonlyRef, ToSignalOptions } from '../core';
 import { recordDevToolsRequest } from '../core/devtools/history';
 import { ScopedWebSocketClient } from './websocket-module';
 import type { WsMessageContext, WsMiddleware } from './middleware';
@@ -246,7 +246,7 @@ export class WebSocketClient {
     component: object | null | undefined,
     event: E,
     options: ToSignalOptions<WsReceivePayload<E>, R>
-  ): Ref<R> {
+  ): ReadonlyRef<R> & { dispose: () => void } {
     return toSignal(component, cb => this.on(event, cb), options);
   }
 

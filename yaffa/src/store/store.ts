@@ -1,11 +1,21 @@
 import { Action, ConnectableComponent, Dispatch, Listener, Reducer, Middleware, EffectAction, NextDispatch } from "./types";
 import { isProductionEnvironment, recordDevToolsEvent } from "../core/devtools/history";
-import { ref } from "../core/reactivity";
+import { notifySubscribers, reactiveContext, setSubscribersEmptyHook, trackSubscriber, type Subscriber } from "../core/reactivity/reactive-context";
 import type { ReadonlyRef } from "../core/reactivity";
 import { attachStoreLocalSync, type LocalSyncHandle, type LocalSyncOptions } from "./helpers/local-sync";
 
 function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   if (typeof value !== 'object' || value === null) return value;
+  // TypedArrays cannot be frozen in JS (throws TypeError on non-empty views); skip special built-ins
+  if (
+    ArrayBuffer.isView(value) ||
+    value instanceof Date ||
+    value instanceof RegExp ||
+    value instanceof Map ||
+    value instanceof Set
+  ) {
+    return value;
+  }
   const obj = value as unknown as object;
   if (seen.has(obj) || Object.isFrozen(obj)) return value;
   seen.add(obj);
@@ -191,7 +201,7 @@ export class Store<S, A extends Action = Action> {
   public replaceState(nextState: S): void {
     const prevState = this.state;
     if (Object.is(nextState, prevState)) return;
-    this.state = nextState;
+    this.state = isProductionEnvironment() ? nextState : deepFreeze(nextState);
     this.notifySubscribers(prevState);
   }
 
@@ -264,16 +274,59 @@ export class Store<S, A extends Action = Action> {
     }
 
     const equal = callbackOrOptions?.equal ?? Object.is;
+    const subscribers = new Set<Subscriber>();
     let current = selector(this.state);
-    const sliceRef = ref<T>(current);
-    this.subscribe(nextState => {
-      const nextSlice = selector(nextState);
-      if (!equal(nextSlice, current)) {
-        current = nextSlice;
-        sliceRef.set(nextSlice);
+    let storeUnsub: (() => void) | null = null;
+
+    const detach = () => {
+      if (storeUnsub) {
+        storeUnsub();
+        storeUnsub = null;
       }
+    };
+
+    const ensureSubscribed = () => {
+      if (storeUnsub) return;
+      current = selector(this.state);
+      storeUnsub = this.subscribe(nextState => {
+        const nextSlice = selector(nextState);
+        if (!equal(nextSlice, current)) {
+          current = nextSlice;
+          notifySubscribers(subscribers);
+        }
+      });
+    };
+
+    setSubscribersEmptyHook(subscribers, detach);
+
+    const read = (() => {
+      if (reactiveContext.current) {
+        trackSubscriber(subscribers);
+        ensureSubscribed();
+        return current;
+      }
+      if (!storeUnsub) {
+        const nextSlice = selector(this.state);
+        if (!equal(nextSlice, current)) current = nextSlice;
+      }
+      return current;
+    }) as ReadonlyRef<T> & { dispose: () => void };
+
+    Object.defineProperty(read, 'value', {
+      get: () => read(),
+      enumerable: true
     });
-    return sliceRef;
+
+    read.peek = () => {
+      if (!storeUnsub) {
+        const nextSlice = selector(this.state);
+        if (!equal(nextSlice, current)) current = nextSlice;
+      }
+      return current;
+    };
+
+    read.dispose = detach;
+    return read;
   }
 
   /**
@@ -365,11 +418,17 @@ export class Store<S, A extends Action = Action> {
       if (shouldRun) {
         task.hasRun = true;
         task.lastRunAt = now;
+        const fn = task.actionOrFactory as unknown as { __yaffaEffectAction?: true };
         const action =
-          typeof task.actionOrFactory === 'function' && task.actionOrFactory.length === 0
+          typeof task.actionOrFactory === 'function' && !fn.__yaffaEffectAction && task.actionOrFactory.length === 0
             ? (task.actionOrFactory as () => A | EffectAction<unknown, S, A>)()
             : (task.actionOrFactory as A | EffectAction<unknown, S, A>);
-        this.dispatch(action);
+        const result = this.dispatch(action);
+        if (result && typeof (result as Promise<unknown>).catch === 'function') {
+          (result as Promise<unknown>).catch(err => {
+            console.error('[yaffa/store] AutoTask error:', err);
+          });
+        }
       }
     }
   }

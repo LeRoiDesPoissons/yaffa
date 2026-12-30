@@ -71,8 +71,12 @@ interface PersistedEnvelope<T> {
 
 function resolveAdapter(storage: BuiltInStorageType | StoreStorageAdapter): StoreStorageAdapter | null {
   if (typeof storage !== 'string') return storage;
-  if (storage === 'localStorage' && typeof localStorage !== 'undefined') return localStorage;
-  if (storage === 'sessionStorage' && typeof sessionStorage !== 'undefined') return sessionStorage;
+  try {
+    if (storage === 'localStorage' && typeof localStorage !== 'undefined') return localStorage;
+    if (storage === 'sessionStorage' && typeof sessionStorage !== 'undefined') return sessionStorage;
+  } catch {
+    return null;
+  }
   return null;
 }
 
@@ -90,6 +94,7 @@ export function attachStoreLocalSync<S>(
   const restoreOpt = options.restore ?? true;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
+  let isRestoring = false;
 
   const pickState = (state: S): Partial<S> => {
     if (!options.pick || options.pick.length === 0) return state as Partial<S>;
@@ -105,16 +110,24 @@ export function attachStoreLocalSync<S>(
 
   const wipe = async (): Promise<void> => {
     if (!adapter) return;
-    await adapter.removeItem(options.key);
+    try {
+      await adapter.removeItem(options.key);
+    } catch (err) {
+      console.warn(`[yaffa/store] Failed to wipe localSync key "${options.key}":`, err);
+    }
   };
 
   const syncNow = async (): Promise<void> => {
     if (!adapter || stopped) return;
-    const envelope: PersistedEnvelope<Partial<S>> = {
-      updatedAt: Date.now(),
-      state: pickState(store.getState()),
-    };
-    await adapter.setItem(options.key, JSON.stringify(envelope, null, options.jsonIndent));
+    try {
+      const envelope: PersistedEnvelope<Partial<S>> = {
+        updatedAt: Date.now(),
+        state: pickState(store.getState()),
+      };
+      await adapter.setItem(options.key, JSON.stringify(envelope, null, options.jsonIndent));
+    } catch (err) {
+      console.warn(`[yaffa/store] Failed to persist localSync key "${options.key}":`, err);
+    }
   };
 
   const scheduleSync = () => {
@@ -137,9 +150,15 @@ export function attachStoreLocalSync<S>(
       const parsed = JSON.parse(raw) as PersistedEnvelope<Partial<S>>;
       if (!parsed || typeof parsed !== 'object' || !('state' in parsed)) return false;
 
-      if (options.ttlMs !== undefined && Date.now() - parsed.updatedAt > options.ttlMs) {
-        await wipe();
-        return false;
+      if (options.ttlMs !== undefined) {
+        if (
+          typeof parsed.updatedAt !== 'number' ||
+          !Number.isFinite(parsed.updatedAt) ||
+          Date.now() - parsed.updatedAt > options.ttlMs
+        ) {
+          await wipe();
+          return false;
+        }
       }
 
       const current = store.getState();
@@ -161,7 +180,12 @@ export function attachStoreLocalSync<S>(
       const merged = options.merge
         ? options.merge(current, sanitizedState)
         : ({ ...(current as object), ...(sanitizedState as object) } as S);
-      store.replaceState(merged);
+      isRestoring = true;
+      try {
+        store.replaceState(merged);
+      } finally {
+        isRestoring = false;
+      }
       return true;
     } catch {
       return false;
@@ -174,7 +198,7 @@ export function attachStoreLocalSync<S>(
   }
 
   const unsubStore = store.subscribe((next, prev) => {
-    if (stopped) return;
+    if (stopped || isRestoring) return;
     if (options.wipeWhen?.(next)) {
       if (debounceTimer !== null) {
         clearTimeout(debounceTimer);

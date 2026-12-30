@@ -62,7 +62,12 @@ const builtinPipes = new Map<string, PipeTransform>([
             ? new Date(v)
             : new Date(String(v));
         const resolvedLocale = typeof locale === 'string' && locale ? locale : currentLocale();
-        return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(resolvedLocale);
+        if (Number.isNaN(d.getTime())) return '';
+        try {
+          return d.toLocaleDateString(resolvedLocale);
+        } catch {
+          return d.toISOString();
+        }
       }
     }
   ]

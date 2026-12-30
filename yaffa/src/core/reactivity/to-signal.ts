@@ -1,5 +1,5 @@
 import { ref } from './ref';
-import type { Ref } from './types';
+import type { ReadonlyRef } from './types';
 
 export type SubscribableLike<T> =
   | { subscribe(next: (value: T) => void): { unsubscribe(): void } | (() => void) }
@@ -17,7 +17,7 @@ export interface ToSignalOptions<T, R = T> {
 
 /**
  * Bridges any push-based stream (WebSocket listener, Store selector, RxJS Observable, or
- * subscribe function) into a reactive Yaffa `Ref<R>` signal.
+ * subscribe function) into a read-only reactive Yaffa `ReadonlyRef<R>` signal.
  *
  * Automatically unsubscribes when `component` unmounts (`__registerCleanup`).
  */
@@ -25,7 +25,7 @@ export function toSignal<T, R = T>(
   component: object | null | undefined,
   source: SubscribableLike<T>,
   options: ToSignalOptions<T, R>
-): Ref<R> {
+): ReadonlyRef<R> & { dispose: () => void } {
   const signal = ref<R>(options.initialValue);
 
   const onNext = (value: T) => {
@@ -37,7 +37,10 @@ export function toSignal<T, R = T>(
   };
 
   const sub = typeof source === 'function' ? source(onNext) : source.subscribe(onNext);
+  let disposed = false;
   const cleanup = () => {
+    if (disposed) return;
+    disposed = true;
     if (typeof sub === 'function') sub();
     else sub?.unsubscribe?.();
   };
@@ -45,5 +48,7 @@ export function toSignal<T, R = T>(
   const target = component as { __registerCleanup?: (fn: () => void) => void } | null | undefined;
   target?.__registerCleanup?.(cleanup);
 
-  return signal;
+  const readonlySignal = signal as unknown as ReadonlyRef<R> & { dispose: () => void };
+  readonlySignal.dispose = cleanup;
+  return readonlySignal;
 }

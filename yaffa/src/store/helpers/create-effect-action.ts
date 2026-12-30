@@ -13,7 +13,7 @@ export function createEffectAction<Arg, Returned, S = unknown>(
   const rejectedType = `${typePrefix}/rejected` as const;
 
   const creator = (arg: Arg): EffectAction<Promise<Returned>, S> => {
-    return async (dispatch, getState) => {
+    const thunk: EffectAction<Promise<Returned>, S> & { __yaffaEffectAction?: true } = async (dispatch, getState) => {
       dispatch({ type: pendingType, payload: arg });
       let result: Returned;
       try {
@@ -26,6 +26,8 @@ export function createEffectAction<Arg, Returned, S = unknown>(
       dispatch({ type: fulfilledType, payload: result });
       return result;
     };
+    thunk.__yaffaEffectAction = true;
+    return thunk;
   };
 
   creator.pending = pendingType;

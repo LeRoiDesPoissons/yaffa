@@ -200,6 +200,7 @@ registerDirective<((entry: IntersectionObserverEntry) => void) | IntersectionDir
     if (typeof IntersectionObserver === 'undefined') return;
     let config = initialConfig;
     let currentOptionsKey = '';
+    let currentRoot: Element | Document | null | undefined;
     let observer: IntersectionObserver | null = null;
 
     const getOptions = (cfg: typeof config) =>
@@ -213,9 +214,11 @@ registerDirective<((entry: IntersectionObserverEntry) => void) | IntersectionDir
     const ensureObserver = () => {
       const opts = getOptions(config);
       const nextKey = optionsKey(opts);
-      if (observer && nextKey === currentOptionsKey) return;
+      const nextRoot = opts?.root;
+      if (observer && nextKey === currentOptionsKey && nextRoot === currentRoot) return;
       observer?.disconnect();
       currentOptionsKey = nextKey;
+      currentRoot = nextRoot;
       observer = new IntersectionObserver(entries => {
         const cb = typeof config === 'function' ? config : config?.onIntersect;
         if (typeof cb === 'function') {

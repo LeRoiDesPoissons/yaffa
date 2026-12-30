@@ -56,16 +56,37 @@ export function batch<T>(fn: () => T): T {
     batchDepth--;
     if (batchDepth === 0 && pendingEffects.size > 0) {
       let guard = 0;
+      let firstError: unknown;
+      let hasError = false;
       while (pendingEffects.size > 0 && guard < 100) {
         guard++;
         const toRun = Array.from(pendingEffects);
         pendingEffects.clear();
         for (const sub of toRun) {
-          sub();
+          try {
+            sub();
+          } catch (err) {
+            if (!hasError) {
+              hasError = true;
+              firstError = err;
+            }
+          }
         }
       }
+      if (pendingEffects.size > 0) {
+        console.error('[yaffa/reactivity] Infinite reactive loop detected in batch(); discarding pending effects.');
+        pendingEffects.clear();
+      }
+      if (hasError) throw firstError;
     }
   }
+}
+
+/**
+ * Runs `fn` without tracking any reactive signal reads inside `fn`.
+ */
+export function untracked<T>(fn: () => T): T {
+  return reactiveContext.runUntracked(fn);
 }
 
 export const reactiveContext = {
