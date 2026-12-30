@@ -20,7 +20,10 @@ const GLOBALS = new Set([
   'encodeURIComponent', 'decodeURIComponent', 'encodeURI', 'decodeURI', 'atob', 'btoa',
   'console', 'window', 'document', 'globalThis', 'navigator', 'location', 'history', 'performance',
   'localStorage', 'sessionStorage', 'URL', 'URLSearchParams', 'FormData', 'Blob', 'File',
-  'Headers', 'Request', 'Response', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'HTMLElement',
+  'Headers', 'Request', 'Response', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent',
+  'InputEvent', 'FocusEvent', 'PointerEvent', 'HTMLElement', 'HTMLInputElement', 'HTMLSelectElement',
+  'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLFormElement', 'Element', 'Node',
+  'IntersectionObserver', 'ResizeObserver',
   'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'queueMicrotask',
   'fetch', 'crypto', 'structuredClone',
   'undefined', 'null', 'true', 'false', 'NaN', 'Infinity'
@@ -68,7 +71,7 @@ function skipRegexLiteral(src: string, start: number): number {
 }
 
 function isInAsTypePosition(before: string): boolean {
-  return /\bas\s+[\w.<>\[\],\s|&]+$/.test(before);
+  return /\bas\s+[\w.<>\[\],|&](?:[\w.<>\[\],\s|&]*[\w.<>\[\],|&])?\s*$/.test(before);
 }
 
 function splitPipes(expr: string): string[] {
@@ -305,7 +308,7 @@ export function compileExpression(expr: string, localVars: string[] = []): strin
     return result;
   }
 
-  const ast = parser.parse(`(${trimmed})`, {
+  const ast = parser.parse(`(\n${trimmed}\n)`, {
     sourceType: 'module',
     plugins: ['typescript']
   });

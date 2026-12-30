@@ -186,6 +186,10 @@ export function parseTemplateHTML(html: string): ParsedNode[] {
         const loc = getLineCol(lineOffsets, i);
         const text = decodeTextOutsideInterpolations(rawText);
         stack[stack.length - 1].children.push({ type: 'text', text, ...loc });
+      } else if (rawText.length > 0 && !/[\r\n]/.test(rawText)) {
+        // Preserve single inline space between sibling inline elements (e.g. <span>A</span> <span>B</span>)
+        const loc = getLineCol(lineOffsets, i);
+        stack[stack.length - 1].children.push({ type: 'text', text: ' ', ...loc });
       }
       i = end;
       continue;

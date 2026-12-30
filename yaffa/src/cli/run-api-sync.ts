@@ -12,20 +12,30 @@ export async function runApiSync(schemaSource?: string, rootDir = process.cwd())
   }
 
   let doc: OpenApiDocument;
-  if (/^https?:\/\//i.test(schemaSource)) {
-    const res = await fetch(schemaSource, { headers: { Accept: 'application/json' } });
-    if (!res.ok) {
-      console.error(`[yaffa api:sync] Failed to fetch schema from ${schemaSource}: HTTP ${res.status}`);
-      return false;
+  try {
+    if (/^https?:\/\//i.test(schemaSource)) {
+      const res = await fetch(schemaSource, { headers: { Accept: 'application/json' } });
+      if (!res.ok) {
+        console.error(`[yaffa api:sync] Failed to fetch schema from ${schemaSource}: HTTP ${res.status}`);
+        return false;
+      }
+      doc = (await res.json()) as OpenApiDocument;
+    } else {
+      const absSchema = path.resolve(rootDir, schemaSource);
+      if (!fs.existsSync(absSchema)) {
+        console.error(`[yaffa api:sync] Schema file not found: ${absSchema}`);
+        return false;
+      }
+      doc = JSON.parse(fs.readFileSync(absSchema, 'utf-8')) as OpenApiDocument;
     }
-    doc = (await res.json()) as OpenApiDocument;
-  } else {
-    const absSchema = path.resolve(rootDir, schemaSource);
-    if (!fs.existsSync(absSchema)) {
-      console.error(`[yaffa api:sync] Schema file not found: ${absSchema}`);
-      return false;
-    }
-    doc = JSON.parse(fs.readFileSync(absSchema, 'utf-8')) as OpenApiDocument;
+  } catch (err) {
+    console.error(`[yaffa api:sync] Failed to load/parse OpenAPI schema from ${schemaSource}:`, err);
+    return false;
+  }
+
+  if (!doc || typeof doc.openapi !== 'string' || typeof doc.paths !== 'object' || doc.paths === null) {
+    console.error(`[yaffa api:sync] Invalid OpenAPI 3.x schema at ${schemaSource}: expected "openapi" string and "paths" object.`);
+    return false;
   }
 
   const dts = generateApiTypesFromOpenApi(doc);

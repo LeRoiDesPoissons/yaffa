@@ -203,6 +203,9 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
         assetToComponent.get(normStyle)!.add(cleanId);
       }
 
+      if (!fs.existsSync(htmlPath)) {
+        this.error(`[yaffa] Template file not found: ${htmlPath} (referenced by ${cleanId})`);
+      }
       const htmlContent = fs.readFileSync(htmlPath, 'utf-8');
       const registry = getRegistry();
 
@@ -266,7 +269,7 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
 
         export const __yaffaHmr = { mount: __mountFn, update: __updateFn };
 
-        if (!customElements.get(${selectorLiteral})) {
+        if (typeof customElements !== 'undefined' && !customElements.get(${selectorLiteral})) {
           customElements.define(${selectorLiteral}, ${className});
         }
 

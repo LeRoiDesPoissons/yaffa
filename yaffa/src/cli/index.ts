@@ -81,25 +81,17 @@ export function runCli(argv = process.argv) {
   } else if (command === 'routes') {
     runRoutes();
   } else if (command === 'api:sync') {
-    runApiSync(arg1).then(ok => {
-      if (!ok) process.exit(1);
-    });
+    runApiSync(arg1)
+      .then(ok => {
+        if (!ok) process.exit(1);
+      })
+      .catch(err => {
+        console.error('[yaffa api:sync]', err);
+        process.exit(1);
+      });
   } else if (command === 'setup-ide') {
     const ok = runSetupIde({ silent, editor });
     if (!ok) process.exit(1);
-  } else if (command === 'dev') {
-    const cmdIdx = args.indexOf('dev');
-    const rest = args.filter((_, i) => i !== cmdIdx);
-    process.exit(runToolCommand('vite', rest));
-  } else if (command === 'build') {
-    const cmdIdx = args.indexOf('build');
-    const rest = args.filter((_, i) => i !== cmdIdx);
-    process.exit(runToolCommand('vite', ['build', ...rest]));
-  } else if (command === 'test') {
-    const cmdIdx = args.indexOf('test');
-    const testArgs = args.filter((_, i) => i !== cmdIdx);
-    const hasMode = testArgs.some(a => a === 'run' || a === '--watch' || a === '-w');
-    process.exit(runToolCommand('vitest', hasMode ? testArgs : ['run', ...testArgs]));
   } else {
     printHelp();
     process.exit(1);
@@ -118,6 +110,7 @@ Commands:
   ${colors.cyan('yaffa check [--watch]')}           Validate and typecheck all component templates
   ${colors.cyan('yaffa doctor')}                    Check project tsconfig, Vite config, and environment
   ${colors.cyan('yaffa routes')}                    Print resolved routes from *.module.ts files
+  ${colors.cyan('yaffa api:sync <file-or-url>')}    Generate src/yaffa-api.d.ts from an OpenAPI 3.x spec
   ${colors.cyan('yaffa setup-ide')}                 Install the Yaffa VS Code extension for template IntelliSense
   ${colors.cyan('yaffa g component <path/name>')}   Generate & auto-register a component (+ spec)
   ${colors.cyan('yaffa g service <path/name>')}     Generate & auto-register a service
@@ -134,6 +127,8 @@ Flags:
   ${colors.cyan('--skip-tests')}                  Skip generating .spec.ts for components
   ${colors.cyan('--flat')}                        Generate component files without a subfolder
   ${colors.cyan('--watch, -w')}                   Watch for changes (check/test)
+  ${colors.cyan('--editor <cmd>')}                Target a specific editor CLI for setup-ide
+  ${colors.cyan('--silent')}                      Suppress setup-ide status output
   ${colors.cyan('--version, -v')}                 Show CLI version
   ${colors.cyan('--help, -h')}                    Show this help message
 `);

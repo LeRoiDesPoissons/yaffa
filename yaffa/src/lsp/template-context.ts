@@ -1,4 +1,5 @@
 import ts from '@typescript/typescript6';
+import { findInterpolationEnd } from '../compiler/html-parser';
 
 export interface LoopLocal {
   name: string;
@@ -84,7 +85,7 @@ export function parseForExpression(forAttr: string): LoopLocal | null {
   if (parts.length === 0) return null;
   const ofIdx = parts[0].indexOf(' of ');
   if (ofIdx === -1) return null;
-  const name = parts[0].slice(0, ofIdx).trim().replace(/^let\s+/, '');
+  const name = parts[0].slice(0, ofIdx).trim().replace(/^(?:let|const)\s+/, '');
   const listExpr = parts[0].slice(ofIdx + 4).trim();
   if (!name || !listExpr) return null;
 
@@ -586,7 +587,7 @@ export function extractTemplateSpans(html: string): {
     }
 
     if (html[i] === '{' && html[i + 1] === '{') {
-      const close = html.indexOf('}}', i + 2);
+      const close = findInterpolationEnd(html, i + 2);
       if (close !== -1) {
         const raw = html.slice(i + 2, close);
         const pipeIdx = findTopLevelPipe(raw);

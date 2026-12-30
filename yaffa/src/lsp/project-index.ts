@@ -75,7 +75,8 @@ const BUILTIN_PIPES: IndexedPipe[] = [
 ];
 
 function normalizePath(p: string): string {
-  return path.resolve(p).replace(/\\/g, '/').toLowerCase();
+  const resolved = path.resolve(p).replace(/\\/g, '/');
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 function getJsDocText(node: ts.Node, sourceFile: ts.SourceFile): string {

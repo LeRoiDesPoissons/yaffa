@@ -84,16 +84,22 @@ export function runCheckWatch(rootDir = process.cwd()): void {
   console.log(`[yaffa check] Watching ${srcRoot} for changes...`);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const pendingFiles = new Set<string>();
   fs.watch(srcRoot, { recursive: true }, (_event, filename) => {
     if (!filename) return;
     if (filename.endsWith('yaffa-routes.d.ts')) return;
     if (!filename.endsWith('.ts') && !filename.endsWith('.html')) return;
+    pendingFiles.add(filename);
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      if (filename.endsWith('.ts')) {
-        invalidateTypecheckCache(path.resolve(srcRoot, filename));
+      const changed = Array.from(pendingFiles);
+      pendingFiles.clear();
+      for (const f of changed) {
+        if (f.endsWith('.ts')) {
+          invalidateTypecheckCache(path.resolve(srcRoot, f));
+        }
       }
-      console.log(`\n[yaffa check] Change detected in ${filename}, re-checking...`);
+      console.log(`\n[yaffa check] Change detected in ${changed.join(', ')}, re-checking...`);
       runCheck(rootDir);
     }, 150);
   });

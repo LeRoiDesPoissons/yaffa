@@ -132,6 +132,19 @@ export function startLanguageServer(): void {
     void connection.sendDiagnostics({ uri: doc.uri, diagnostics });
   }
 
+  const diagTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function scheduleDiagnostics(doc: TextDocument) {
+    const prev = diagTimers.get(doc.uri);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(() => {
+      diagTimers.delete(doc.uri);
+      const current = documents.get(doc.uri);
+      if (current) publishDiagnostics(current);
+    }, 150);
+    diagTimers.set(doc.uri, timer);
+  }
+
   documents.onDidOpen(e => {
     const filePath = uriToPath(e.document.uri);
     if (filePath?.endsWith('.ts')) {
@@ -146,14 +159,19 @@ export function startLanguageServer(): void {
     if (filePath?.endsWith('.ts')) {
       getServiceForFile(filePath)?.updateOpenFile(filePath, e.document.getText());
       for (const doc of documents.all()) {
-        if (doc.uri.endsWith('.html')) publishDiagnostics(doc);
+        if (doc.uri.endsWith('.html')) scheduleDiagnostics(doc);
       }
     } else {
-      publishDiagnostics(e.document);
+      scheduleDiagnostics(e.document);
     }
   });
 
   documents.onDidClose(e => {
+    const timer = diagTimers.get(e.document.uri);
+    if (timer) {
+      clearTimeout(timer);
+      diagTimers.delete(e.document.uri);
+    }
     const filePath = uriToPath(e.document.uri);
     if (filePath?.endsWith('.ts')) {
       getServiceForFile(filePath)?.clearOpenFile(filePath);
@@ -217,14 +235,23 @@ export function startLanguageServer(): void {
     if (!svc) return null;
 
     const def = svc.getDefinition(filePath, doc.getText(), doc.offsetAt(params.position));
-    if (!def || !fs.existsSync(def.filePath)) return null;
+    if (!def) return null;
 
-    const targetText = fs.readFileSync(def.filePath, 'utf-8');
+    const targetUri = pathToFileURL(def.filePath).toString();
+    const openDoc = documents.get(targetUri);
+    const targetText = openDoc
+      ? openDoc.getText()
+      : fs.existsSync(def.filePath)
+        ? fs.readFileSync(def.filePath, 'utf-8')
+        : null;
+    if (targetText === null) return null;
     const pos = offsetToPosition(targetText, def.start);
-    return Location.create(pathToFileURL(def.filePath).toString(), Range.create(pos, pos));
+    return Location.create(targetUri, Range.create(pos, pos));
   });
 
   connection.onShutdown(() => {
+    for (const timer of diagTimers.values()) clearTimeout(timer);
+    diagTimers.clear();
     for (const svc of services.values()) {
       svc.dispose();
     }

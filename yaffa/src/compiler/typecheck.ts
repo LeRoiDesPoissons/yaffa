@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import * as parser from '@babel/parser';
 import generateModule from '@babel/generator';
@@ -17,9 +18,9 @@ let tsProject: Project | null = null;
 function getTsProject(): Project {
   if (!tsProject) {
     const tsConfigPath = path.resolve(process.cwd(), 'tsconfig.json');
+    const hasTsConfig = fs.existsSync(tsConfigPath);
     tsProject = new Project({
-      tsConfigFilePath: tsConfigPath,
-      skipAddingFilesFromTsConfig: true,
+      ...(hasTsConfig ? { tsConfigFilePath: tsConfigPath, skipAddingFilesFromTsConfig: true } : { useInMemoryFileSystem: true }),
       compilerOptions: {
         target: ScriptTarget.ES2022,
         moduleResolution: ModuleResolutionKind.Bundler,
@@ -289,7 +290,9 @@ export function typeCheckTemplate(
     }
   `;
 
-  const sourceFile = getTsProject().createSourceFile(`${tsFilePath}.__check.ts`, virtualCode, {
+  const checkFilePath = `${tsFilePath}.__check.ts`;
+  const project = getTsProject();
+  const sourceFile = project.createSourceFile(checkFilePath, virtualCode, {
     overwrite: true
   });
 
@@ -298,10 +301,13 @@ export function typeCheckTemplate(
     return code !== 2307 && code !== 1219 && code !== 6059 && code !== 6133;
   });
 
-  return diagnostics.map(d => {
+  const messages = diagnostics.map(d => {
     const msg = d.getMessageText();
     return `[Template Type Error] in ${tsFilePath}: ${
       typeof msg === 'string' ? msg : msg.getMessageText()
     }`;
   });
+
+  project.removeSourceFile(sourceFile);
+  return messages;
 }

@@ -45,7 +45,16 @@ export interface YaffaDiagnostic {
   severity: 'error' | 'warning';
 }
 
-const BUILTIN_TAGS = new Set(['router-outlet', 'router-link', 'slot', 'modal-dialog', 'tooltip-overlay', 'error-boundary', 'suspense-boundary']);
+const BUILTIN_TAGS = new Set([
+  'router-outlet',
+  'router-link',
+  'slot',
+  'modal-dialog',
+  'tooltip-overlay',
+  'error-boundary',
+  'suspense-boundary',
+  'devtools-overlay'
+]);
 
 const YAFFA_DIRECTIVES: YaffaCompletionItem[] = [
   {
@@ -336,9 +345,11 @@ export class YaffaLanguageService {
 
   public updateOpenFile(filePath: string, content: string): void {
     const norm = normalizeFsPath(filePath);
+    const prev = this.openDiskOverrides.get(norm);
+    if (prev === content) return;
     this.openDiskOverrides.set(norm, content);
     this.bumpVersion(norm);
-    if (filePath.endsWith('.ts')) {
+    if (filePath.endsWith('.ts') && /@(?:Component|Module|Pipe)\b/.test(content)) {
       this.refreshIndex();
     }
   }
@@ -346,6 +357,8 @@ export class YaffaLanguageService {
   public clearOpenFile(filePath: string): void {
     const norm = normalizeFsPath(filePath);
     this.openDiskOverrides.delete(norm);
+    this.virtualFiles.delete(`${norm}.__yaffa_probe.ts`);
+    this.virtualFiles.delete(`${norm}.__yaffa_diag.ts`);
     this.bumpVersion(norm);
   }
 
@@ -1011,11 +1024,12 @@ export class YaffaLanguageService {
         const localNames = span.locals.flatMap(l => (l.indexName ? [l.name, l.indexName] : [l.name]));
         const { prefix, suffix } = buildLocalsPreamble(span.locals);
         const rewritten = rewriteExpressionWithOffsets(span.expr, localNames);
-        body += `{\n${prefix}void (`;
+        const isMultiStatement = span.expr.includes(';') && !/^\s*(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>/.test(span.expr);
+        body += isMultiStatement ? `{\n${prefix}` : `{\n${prefix}void (`;
         const tsStart = body.length;
         body += rewritten.code;
         const tsEnd = body.length;
-        body += `);\n${suffix}}\n`;
+        body += isMultiStatement ? `;\n${suffix}}\n` : `);\n${suffix}}\n`;
         mappings.push({ tsStart, tsEnd, htmlStart: span.start, rewritten });
       }
       body += `}\n`;

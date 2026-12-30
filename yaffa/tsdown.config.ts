@@ -17,7 +17,7 @@ export default defineConfig({
   fixedExtension: false,
   dts: true,
   clean: true,
-  treeshake: false,
+  treeshake: true,
   sourcemap: true,
   deps: {
     neverBundle: [

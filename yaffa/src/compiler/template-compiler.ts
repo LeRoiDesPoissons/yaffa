@@ -61,15 +61,17 @@ function isCallableFunctionLiteral(expr: string): boolean {
 function compileEventHandler(rawVal: string, localVars: string[]): string {
   const trimmed = rawVal.trim();
   if (!trimmed) return '';
+  // Check callable function/arrow literals BEFORE `includes(';')` so `(e) => { save(); close(); }` is invoked properly
+  if (isCallableFunctionLiteral(trimmed)) {
+    const compiled = compileExpression(trimmed, localVars);
+    return `(${compiled})($event)`;
+  }
   if (trimmed.includes(';')) {
     return compileStatements(trimmed, localVars);
   }
   const compiled = compileExpression(trimmed, localVars);
   if (/^[a-zA-Z_$][\w$.]*$/.test(trimmed)) {
     return `${compiled}($event)`;
-  }
-  if (isCallableFunctionLiteral(trimmed)) {
-    return `(${compiled})($event)`;
   }
   return compiled;
 }
@@ -177,6 +179,11 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
 
       const forAttr = node.attributes.get('*for');
       if (forAttr) {
+        if (node.attributes.has('*if')) {
+          throw new Error(
+            `[yaffa/compiler] Cannot use *for and *if on the same <${node.tagName}> element. Wrap one in an outer container element.`
+          );
+        }
         const { itemVar, listExpr, indexVar, trackExprRaw } = parseForExpression(forAttr);
         const nextLocals = [...localVars, itemVar, indexVar];
         const compiledList = compileExpression(listExpr, localVars);
@@ -685,7 +692,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
                 };
               }
             );
-            if (${cachedListVar}.length === 0) {
+            if (Array.isArray(${cachedListVar}) ? ${cachedListVar}.length === 0 : (typeof ${cachedListVar}.size === 'number' ? ${cachedListVar}.size === 0 : Array.from(${cachedListVar}).length === 0)) {
               ${emptyUpdate.join('\n')}
               if (!${emptyElRef}.parentNode) ${emptyAnchor}.after(${emptyElRef});
             } else if (${emptyElRef}.parentNode) {
