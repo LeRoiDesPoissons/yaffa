@@ -1,0 +1,9 @@
+# Normalize all text files to LF (GitHub default)
+* text=auto eol=lf
+
+# Windows batch scripts require CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files
+*.vsix binary

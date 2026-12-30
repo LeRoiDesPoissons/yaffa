@@ -93,6 +93,9 @@ Sub-package	Purpose
 #### @leroidespoissons/yaffa/ws
   - `WebSocketClient`, `WebSocketModule.forRoot()`, `WebSocketModule.forFeature()`, and channel-scoped `ws.scope('chat:')` clients
   - Typed middleware pipelines (`pipeWsMiddlewares`), auth helpers (`wsBearerAuth`, `wsApiKeyAuth`, `wsQueryTokenAuth`), `handshakeAuth` config option, RPC `ws.request()`, room `join()`/`leave()` auto-resubscribe, reactive `status`/`lastError` signals, exponential-backoff reconnect, heartbeats, outbound queue, and OpenAPI `x-yaffa-ws` schema validation
+#### @leroidespoissons/yaffa/forms
+  - Strongly typed `Form`, `FormField`, `FormArray`, `[formControl]` binding, `patchValue()`, `markAsSubmitted()`
+  - Built-in `Validators` (`required`, `requiredTrue`, `min`, `max`, `minLength`, `maxLength`, `pattern`, `email`), async validators, and `zodValidator` / `valibotValidator` adapters
 #### @leroidespoissons/yaffa/vite
   - Build-time AST transformer & smart expression compiler
   - Deterministic client bundle splitting (`yaffa-runtime`, `vendor`, route chunks) & SHA-256 `yaffa-manifest.json` emission
@@ -106,7 +109,7 @@ Sub-package	Purpose
   - `TestHarness` and `ComponentFixture` for mounting components, mocking providers, flushing microtasks (`whenStable()`), and querying Shadow DOM in Vitest
   - `HttpTestingController` (`expectOne().flush()` / `.error()` / `verify()`) and `WsTestingController` (`open()`, `emitServer()`, `expectSent()`)
 #### Yaffa CLI & IDE Support
-  - `yaffa new`, `yaffa dev`, `yaffa build`, `yaffa test`, `yaffa check [--watch]`, `yaffa doctor`, `yaffa routes`, `yaffa api:sync`, `yaffa docs [topic]`, `yaffa setup-ide`
+  - `yaffa new`, `yaffa dev`, `yaffa build`, `yaffa test`, `yaffa check [--watch]`, `yaffa doctor`, `yaffa routes`, `yaffa api:sync`, `yaffa docs [topic|list]`, `yaffa llms`, `yaffa setup-ide`
   - `yaffa g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)
   - Bundled `AGENTS.md` / `llms.txt` inside the npm package for AI coding agents
   - Universal `yaffa-lsp --stdio` language server (Neovim, Zed, Helix, Sublime, Emacs, JetBrains) + bundled VS Code extension (`vscode-yaffa.vsix`) auto-installed on `postinstall`

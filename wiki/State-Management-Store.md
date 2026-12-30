@@ -1,6 +1,6 @@
 # State Management (`@leroidespoissons/yaffa/store`)
 
-Yaffa ships a lightweight Redux-style `Store` with middleware, async `createEffectAction()` helpers, and `store.connect(this)` for automatic component updates.
+Yaffa ships a lightweight Redux-style `Store` with middleware, async `createEffectAction()` helpers, fine-grained `store.select()` signals, and automatic component connect/disconnect on mount.
 
 ## Defining a Store
 
@@ -51,7 +51,7 @@ export class TasksStore extends Store<TasksState, Action> {
 
 ## Connecting a Component
 
-Call `this.store.connect(this)` inside `onMount()`. Yaffa automatically schedules batched updates on state changes and unsubscribes when the component unmounts:
+Any `Store` injected as a component field **automatically connects on mount** and disconnects on unmount — you do not need to call `this.store.connect(this)` manually (calling it manually is still safe and idempotent):
 
 ```typescript
 @Component({
@@ -59,10 +59,11 @@ Call `this.store.connect(this)` inside `onMount()`. Yaffa automatically schedule
   templateUrl: './task-list.component.html'
 })
 export class TaskListComponent implements OnMount {
+  items = this.store.select('items');
+
   constructor(private store: TasksStore) {}
 
   onMount() {
-    this.store.connect(this);
     this.store.dispatch(this.store.loadTasks('all'));
   }
 

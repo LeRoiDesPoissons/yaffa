@@ -19,6 +19,14 @@ yaffa doctor
 
 ## Manual Setup
 
+### 0. GitHub Packages Registry (`.npmrc`)
+
+`@leroidespoissons/yaffa` is published to GitHub Packages. Add a `.npmrc` file in your project root (`yaffa new` creates this automatically):
+
+```ini
+@leroidespoissons:registry=https://npm.pkg.github.com
+```
+
 ### 1. TypeScript Configuration (`tsconfig.json`)
 
 Enable `experimentalDecorators` and disable `useDefineForClassFields` so class fields do not overwrite `@Prop()` and `@Emit()` prototype accessors:
@@ -40,7 +48,7 @@ Enable `experimentalDecorators` and disable `useDefineForClassFields` so class f
 
 ### 2. Vite & Vitest Configuration (`vite.config.ts`)
 
-Register `YaffaPlugin()` and exclude `@leroidespoissons/yaffa` from `optimizeDeps` so singleton registries (`Injector`, `Router`, `pipeRegistry`) are never duplicated during dev pre-bundling:
+Register `YaffaPlugin()` and exclude `@leroidespoissons/yaffa` from `optimizeDeps` so singleton registries (`Injector`, `Router`, `pipeRegistry`) are never duplicated during dev pre-bundling (install `sass` if using `.scss` stylesheets):
 
 ```typescript
 /// <reference types="vitest/config" />

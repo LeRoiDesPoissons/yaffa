@@ -66,14 +66,47 @@ export class TaskCardComponent {
 <button @click="() => select(item)">Select</button>
 ```
 
-### Two-Way Binding
+### Two-Way Binding & `@Model()`
 
 ```html
 <input [(value)]="draftText" />
 <input type="checkbox" [(checked)]="isDone" />
 
-<!-- Custom component with @Prop() count and @Emit() countChange -->
+<!-- Custom component with @Model() count (or @Prop() count + @Emit() countChange) -->
 <app-counter [(count)]="total"></app-counter>
+```
+
+Declare two-way bindable properties concisely with `@Model()`:
+
+```typescript
+import { Component, Model } from '@leroidespoissons/yaffa/core';
+
+@Component({ selector: 'app-counter', templateUrl: './counter.component.html' })
+export class CounterComponent {
+  @Model() count = 0; // Automatically emits `countChange` when updated
+}
+```
+
+### Template References (`#ref` & `@ViewChild()`)
+
+Reference elements or child components directly from your component class:
+
+```html
+<input #searchInput type="text" placeholder="Search..." />
+<button @click="focusSearch">Focus</button>
+```
+
+```typescript
+import { Component, ViewChild } from '@leroidespoissons/yaffa/core';
+
+@Component({ selector: 'search-bar', templateUrl: './search-bar.component.html' })
+export class SearchBarComponent {
+  @ViewChild('searchInput') searchInput!: HTMLInputElement;
+
+  focusSearch() {
+    this.searchInput?.focus();
+  }
+}
 ```
 
 ### Class & Style Bindings

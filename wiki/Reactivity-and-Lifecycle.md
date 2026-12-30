@@ -74,6 +74,37 @@ const users = resource(signal => http.get<User[]>('/users', { signal }));
 // users.reload(), users.abort()
 ```
 
+### `batch(fn)` & `untracked(fn)`
+
+Coalesce multiple signal writes into a single notification pass with `batch()`, or read signals inside an `effect()` / `derived()` without tracking them as dependencies using `untracked()`:
+
+```typescript
+import { ref, batch, untracked } from '@leroidespoissons/yaffa/core';
+
+const first = ref('Ada');
+const last = ref('Lovelace');
+
+batch(() => {
+  first.set('Grace');
+  last.set('Hopper');
+}); // Subscribers run once
+
+const snapshot = untracked(() => first());
+```
+
+### `toSignal(host, source, options)`
+
+Bridge any subscribable source (such as WebSocket streams or custom observables) into a read-only signal with automatic cleanup when `host` unmounts:
+
+```typescript
+import { toSignal } from '@leroidespoissons/yaffa/core';
+
+messages = toSignal(this, chatStream$, {
+  initialValue: [] as string[],
+  accumulate: (all, next) => [...all, next]
+});
+```
+
 ## Component Lifecycle Hooks
 
 Implement `OnChanges`, `OnMount`, and `OnUnmount` from `@leroidespoissons/yaffa/core`:

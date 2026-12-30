@@ -8,13 +8,16 @@ When `@leroidespoissons/yaffa` is installed, the `yaffa` binary is available in 
 
 | Command | Description |
 | :--- | :--- |
-| `yaffa new <app-name>` | Scaffolds a new Yaffa application |
+| `yaffa new <app-name>` | Scaffolds a new Yaffa application (including `.npmrc` and `AGENTS.md`) |
 | `yaffa dev` | Starts the Vite dev server |
 | `yaffa build` | Builds the application for production |
 | `yaffa test [--watch]` | Runs Vitest unit tests |
 | `yaffa check [--watch]` | Validates custom element tags and typechecks all component templates |
 | `yaffa doctor` | Verifies `src/`, `tsconfig.json`, `vite.config.ts`, and prints environment info |
 | `yaffa routes` | Scans `*.module.ts` files, prints the resolved route table, and syncs `src/yaffa-routes.d.ts` |
+| `yaffa api:sync <file-or-url>` | Generates `src/yaffa-api.d.ts` from an OpenAPI 3.x spec (including `x-yaffa-ws`) |
+| `yaffa docs [topic\|list]` | Prints the bundled Yaffa agent/developer reference (`AGENTS.md`) |
+| `yaffa llms` | Prints the concise LLM index (`llms.txt`) |
 | `yaffa setup-ide` | Installs the bundled Yaffa VS Code extension for `.component.html` IntelliSense & JSDoc hover |
 | `yaffa --version` | Prints the CLI version |
 
@@ -45,7 +48,11 @@ import { YaffaPlugin } from '@leroidespoissons/yaffa/vite';
 export default defineConfig({
   plugins: [
     YaffaPlugin({
-      typecheck: true // Set to false to skip ts-morph template typechecking during dev builds
+      typecheck: true,        // Set to false to skip ts-morph template typechecking during dev builds
+      optimizeBundle: true,   // Deterministic chunk splitting (yaffa-runtime, vendor)
+      manifest: true,         // Emit dist/yaffa-manifest.json with SHA-256 integrity hashes
+      apiSchema: './openapi.json', // Optional: auto-sync src/yaffa-api.d.ts on build
+      syncApiOnDev: false     // Optional: also sync apiSchema on `vite dev`
     })
   ]
 });

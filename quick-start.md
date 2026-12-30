@@ -18,6 +18,9 @@ yaffa test                           # Run Vitest unit tests (--watch for watch 
 yaffa check [--watch]                # Validate & typecheck all component templates
 yaffa doctor                         # Verify tsconfig.json, vite.config.ts, and environment
 yaffa routes                         # Print resolved routes & sync src/yaffa-routes.d.ts
+yaffa api:sync <file-or-url>         # Generate src/yaffa-api.d.ts from an OpenAPI 3.x spec
+yaffa docs [topic|list]              # Print bundled Yaffa agent/developer reference (AGENTS.md)
+yaffa llms                           # Print concise LLM index (llms.txt)
 yaffa setup-ide                      # Install Yaffa VS Code extension for template IntelliSense
 yaffa --version                      # Print CLI version
 ```
@@ -40,6 +43,14 @@ yaffa g token core/api-url           # Creates a typed InjectionToken
 Flags: `--dry-run` (preview without writing), `--skip-tests` (omit `.spec.ts` on component), `--flat` (no subfolder on component).
 
 ### Manual Installation & Setup
+
+#### 0. Configure GitHub Packages Registry (`.npmrc`)
+
+`@leroidespoissons/yaffa` is published to GitHub Packages. Add a `.npmrc` file in your project root (`yaffa new` creates this automatically):
+
+```ini
+@leroidespoissons:registry=https://npm.pkg.github.com
+```
 
 #### 1. Configure tsconfig.json
 

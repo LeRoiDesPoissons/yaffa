@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 
 const lspBin = path.resolve(__dirname, '..', '..', 'dist', 'lsp', 'index.js');
 const demoRoot = path.resolve(__dirname, '..', '..', '..', 'demo');
-const taskCardHtmlPath = path.join(demoRoot, 'src', 'tasks', 'components', 'task-card', 'task-card.component.html');
+const taskCardHtmlPath = path.join(demoRoot, 'src', 'features', 'tasks', 'task-card.component.html');
 
 function encodeLspMessage(payload: object): string {
   const json = JSON.stringify(payload);
@@ -102,7 +102,7 @@ describe('yaffa-lsp stdio JSON-RPC server', () => {
         params: { textDocument: { uri: docUri }, position: { line: titleLine, character: titleChar } }
       }));
       const defRes = await waitFor(3);
-      expect((defRes.result as { uri?: string })?.uri).toContain('api.service.ts');
+      expect((defRes.result as { uri?: string })?.uri).toContain('models.ts');
 
       proc.stdin.write(encodeLspMessage({ jsonrpc: '2.0', id: 4, method: 'shutdown', params: null }));
       await waitFor(4);

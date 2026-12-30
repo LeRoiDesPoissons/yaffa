@@ -17,7 +17,7 @@
   ],
   "main": "./dist/extension.cjs",
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --minify --outfile=dist/extension.cjs --external:vscode && node -e \"const fs=require('node:fs'),path=require('node:path');const src=path.dirname(require.resolve('typescript/package.json'))+'/lib';const dst='dist/ts-lib';fs.mkdirSync(dst,{recursive:true});for(const f of fs.readdirSync(src)){if(f.startsWith('lib.')&&f.endsWith('.d.ts'))fs.copyFileSync(path.join(src,f),path.join(dst,f));}\"",
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --minify --outfile=dist/extension.cjs --external:vscode && node -e \"const fs=require('node:fs'),path=require('node:path');const tsPkgDir=path.dirname(require.resolve('typescript/package.json'));const src=path.join(tsPkgDir,'lib');const dst='dist/ts-lib';fs.mkdirSync(dst,{recursive:true});for(const f of fs.readdirSync(src)){if(f.startsWith('lib.')&&f.endsWith('.d.ts'))fs.copyFileSync(path.join(src,f),path.join(dst,f));}for(const n of ['LICENSE.txt','ThirdPartyNoticeText.txt']){const p=path.join(tsPkgDir,n);if(fs.existsSync(p))fs.copyFileSync(p,path.join(dst,n));}\"",
     "test": "vitest run",
     "package": "yarn build && vsce package --no-dependencies --allow-missing-repository -o ../yaffa/ide/vscode-yaffa.vsix"
   },

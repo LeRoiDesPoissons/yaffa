@@ -76,7 +76,7 @@ export class ChatService {
 Feature modules can register a channel-scoped `ScopedWebSocketClient` with extra feature-level middlewares (inheriting any global middlewares from `WebSocketModule.forRoot()`):
 
 ```ts
-import { Module, Injectable, InjectionToken, Inject } from '@leroidespoissons/yaffa/core';
+import { Module, Injectable, InjectionToken, Injector } from '@leroidespoissons/yaffa/core';
 import { WebSocketModule, ScopedWebSocketClient, wsApiKeyAuth } from '@leroidespoissons/yaffa/ws';
 
 export const CHAT_WS = new InjectionToken<ScopedWebSocketClient<'chat:'>>('CHAT_WS');
@@ -94,7 +94,7 @@ export class ChatModule {}
 
 @Injectable()
 export class ChatService {
-  constructor(@Inject(CHAT_WS) private readonly ws: ScopedWebSocketClient<'chat:'>) {}
+  private readonly ws = Injector.resolve(CHAT_WS);
 
   sendMessage(text: string) {
     this.ws.send('message', { text }); // -> emits 'chat:message' with root + feature middlewares
@@ -129,8 +129,8 @@ Bridge inbound WebSocket events directly into a `Store` with optional time-windo
 ```ts
 const AddMessagesBatch = createAction<ChatMessage[]>('chat/addBatch');
 
-chatWs.bindStore(
-  this,
+const stop = chatWs.bindStore(
+  chatStore,
   { message: AddMessagesBatch },
   {
     batchMs: 50,        // buffer for 50ms

@@ -184,7 +184,7 @@ HttpModule.forRoot({
 Feature modules can register a pre-scoped `ScopedHttpClient` targeting a specific path prefix with feature-specific middlewares:
 
 ```ts
-import { Module, Injectable, InjectionToken, Inject } from '@leroidespoissons/yaffa/core';
+import { Module, Injectable, InjectionToken, Injector } from '@leroidespoissons/yaffa/core';
 import { HttpModule, ScopedHttpClient, apiKeyAuth } from '@leroidespoissons/yaffa/http';
 
 export const USERS_HTTP = new InjectionToken<ScopedHttpClient<'/users'>>('USERS_HTTP');
@@ -202,13 +202,16 @@ export class UsersModule {}
 
 @Injectable()
 export class UsersService {
-  constructor(@Inject(USERS_HTTP) private readonly api: ScopedHttpClient<'/users'>) {}
+  private readonly api = Injector.resolve(USERS_HTTP);
 
   getById(id: string) {
     return this.api.get(`/${id}`); // -> GET /api/users/{id} with root + feature middlewares
   }
 }
 ```
+
+> [!TIP]
+> You can also inject `USERS_HTTP` via a factory provider: `{ provide: UsersService, deps: [USERS_HTTP], useFactory: (api) => new UsersService(api) }`.
 
 
 ## Default Credentials & Server-Sent Events (`http.stream()`)

@@ -1,6 +1,7 @@
 {
   "name": "@leroidespoissons/yaffa",
   "version": "3.0.0",
+  "license": "MIT",
   "type": "module",
   "sideEffects": [
     "./dist/core/index.js",
@@ -23,6 +24,7 @@
     "ide",
     "AGENTS.md",
     "llms.txt",
+    "LICENSE",
     "README.md"
   ],
   "exports": {
