@@ -1,0 +1,25 @@
+# Yaffa (@leroidespoissons/yaffa)
+
+> Compiled TypeScript frontend framework with Angular-style decorators, Proxy + signal reactivity, and zero-VDOM Shadow DOM Web Components.
+
+## Primary Reference
+- [AGENTS.md](./AGENTS.md): Complete agent & developer guide (template DSL, Angular/Vue false-friends table, Store, HTTP, WebSockets, Forms, Router, Testing, CLI).
+- [README.md](./README.md): Overview, installation, and feature guide.
+- CLI access: run `npx yaffa docs` (or `npx yaffa docs <topic>`) to print the reference for the installed version.
+
+## Critical Rules
+- `tsconfig.json` MUST set `"experimentalDecorators": true` and `"useDefineForClassFields": false`.
+- Template events use `@click="..."` (NOT `(click)`), conditionals use `*if` / `*else-if` / `*else` (NOT `*ngIf`), loops use `*for="x of xs; index as i; trackBy: x.id"` + `*empty` (NOT `*ngFor`), two-way binding uses `[(value)]="prop"` (NOT `[(ngModel)]`).
+- Component hooks are `onMount()`, `onChanges()`, `onUnmount()` (NOT `ngOnInit`/`ngOnDestroy`).
+- Injected `Store` fields auto-connect on mount and auto-disconnect on unmount.
+- Always run `npx yaffa check` and `npx yaffa test` after edits.
+
+## Subpath Exports
+- `@leroidespoissons/yaffa/core`: Components, DI, signals (`ref`, `derived`, `effect`, `resource`, `toSignal`), directives, pipes, i18n, DevTools.
+- `@leroidespoissons/yaffa/router`: `Router`, `CurrentNavigation`, `<router-outlet>`, `<router-link>`.
+- `@leroidespoissons/yaffa/store`: `Store`, `createAction`, `createReducer`, `combineReducers`, `createEntityAdapter`, `createSelector`, `enableLocalSync`, `registerAutoTask`, `watchStore`.
+- `@leroidespoissons/yaffa/http`: `HttpClient`, `HttpModule.forRoot/forFeature`, `scope()`, auth strategies (`bearerAuth`, `jwtAuth`, `oauth2Auth`, `basicAuth`, `apiKeyAuth`, `cookieSessionAuth`, `xsrfMiddleware`, `refreshAuthInterceptor`), OpenAPI validation, `stream()`.
+- `@leroidespoissons/yaffa/ws`: `WebSocketClient`, `WebSocketModule.forRoot/forFeature`, `scope()`, `bindStore()`, `toSignal()`, `request()`, `join()`/`leave()`.
+- `@leroidespoissons/yaffa/forms`: `Form`, `FormField`, `FormArray`, `Validators`.
+- `@leroidespoissons/yaffa/testing`: `TestHarness`, `ComponentFixture`, `HttpTestingController`, `WsTestingController`.
+- `@leroidespoissons/yaffa/vite`: `YaffaPlugin`, `yaffaTestConfig`.

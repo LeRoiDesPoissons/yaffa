@@ -2,6 +2,7 @@ import * as parser from '@babel/parser';
 import * as t from '@babel/types';
 import { findInterpolationEnd, parseTemplateHTML } from './html-parser';
 import { compileExpression, compileStatements } from './expression-compiler';
+import { getForeignSyntaxHint } from './template-hints';
 import { ParsedElement, ParsedNode } from './types';
 
 const DOM_PROP_MAP: Record<string, string> = {
@@ -421,6 +422,10 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
     const postChildUpdates: string[] = [];
 
     for (const [attr, val] of node.attributes.entries()) {
+      const foreignHint = getForeignSyntaxHint(node.tagName, attr);
+      if (foreignHint) {
+        throw new Error(`[yaffa/compiler] ${foreignHint}`);
+      }
       if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*switch' || attr === '*case' || attr === '*default' || attr === '*empty' || attr === '*defer') continue;
 
       if (attr.startsWith('#')) {

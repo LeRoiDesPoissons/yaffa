@@ -7,6 +7,7 @@ import { Project, ScriptTarget, ModuleResolutionKind } from 'ts-morph';
 import { findInterpolationEnd, parseTemplateHTML } from './html-parser';
 import { compileExpression, compileStatements } from './expression-compiler';
 import { parseForExpression } from './template-compiler';
+import { getForeignSyntaxHint } from './template-hints';
 import { buildRouteUnionType, ScannedRoute } from './scan-project-routes';
 import { ParsedNode } from './types';
 
@@ -132,6 +133,7 @@ export function typeCheckTemplate(
   routes?: ScannedRoute[]
 ): string[] {
   const checks: string[] = [];
+  const hintErrors: string[] = [];
   const nodes = parseTemplateHTML(htmlContent);
   const routeUnion = routes ? buildRouteUnionType(routes) : null;
 
@@ -202,6 +204,11 @@ export function typeCheckTemplate(
     }
 
     for (const [attr, val] of node.attributes.entries()) {
+      const foreignHint = getForeignSyntaxHint(node.tagName, attr);
+      if (foreignHint) {
+        hintErrors.push(`[Template Syntax Hint] in ${tsFilePath}: ${foreignHint}`);
+        continue;
+      }
       if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*default' || attr === '*empty' || attr === '*defer') continue;
       if (attr === '*switch' || attr === '*case') {
         checks.push(`void (${resolveExpr(val, nextLocals)});`);
@@ -307,5 +314,5 @@ export function typeCheckTemplate(
   });
 
   project.removeSourceFile(sourceFile);
-  return messages;
+  return [...hintErrors, ...messages];
 }

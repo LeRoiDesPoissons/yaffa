@@ -20,7 +20,10 @@
   },
   "files": [
     "dist",
-    "ide"
+    "ide",
+    "AGENTS.md",
+    "llms.txt",
+    "README.md"
   ],
   "exports": {
     "./core": {

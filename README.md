@@ -72,8 +72,9 @@ Sub-package	Purpose
   - Reactive `CurrentNavigation` (`nav.query`, `nav.params`, `nav.data`) & `Router.subscribe()`
   - Lazy loading (`loadModule`, `loadComponent`)
 #### @leroidespoissons/yaffa/store
-  - Redux-style `Store`, `createStore`, `effectActionMiddleware`, `createEffectAction`
-  - `store.connect(this)` for automatic batched component updates
+  - Redux-style `Store`, `createStore`, `createAction`, `createReducer`, `combineReducers`, `createEntityAdapter`, `createSelector`, `effectActionMiddleware`, `createEffectAction`, `shallowEqual`
+  - **Autoconnect on mount**: injected `Store` fields automatically connect on mount and disconnect on unmount
+  - Reactive `store.select('key')` / `store.select(fn, { equal })`, cross-store `watchStore()`, `registerAutoTask()`, and `enableLocalSync()` (`localStorage`, `sessionStorage`, or custom `StoreStorageAdapter`)
 #### @leroidespoissons/yaffa/http
   - Injectable `HttpClient`, `HttpModule.forRoot()`, `HttpModule.forFeature()`, and path-scoped `http.scope('/users')` clients
   - Typed middleware pipelines (`pipeMiddlewares`), auth strategies (`bearerAuth`, `jwtAuth`, `oauth2Auth`, `basicAuth`, `apiKeyAuth`, `cookieSessionAuth`), `xsrfMiddleware`, `refreshAuthInterceptor`, and upload/download progress callbacks
@@ -96,8 +97,9 @@ Sub-package	Purpose
   - `TestHarness` and `ComponentFixture` for mounting components, mocking providers, flushing microtasks (`whenStable()`), and querying Shadow DOM in Vitest
   - `HttpTestingController` (`expectOne().flush()` / `.error()` / `verify()`) and `WsTestingController` (`open()`, `emitServer()`, `expectSent()`)
 #### Yaffa CLI & IDE Support
-  - `yaffa new`, `yaffa dev`, `yaffa build`, `yaffa test`, `yaffa check [--watch]`, `yaffa doctor`, `yaffa routes`, `yaffa setup-ide`
+  - `yaffa new`, `yaffa dev`, `yaffa build`, `yaffa test`, `yaffa check [--watch]`, `yaffa doctor`, `yaffa routes`, `yaffa api:sync`, `yaffa docs [topic]`, `yaffa setup-ide`
   - `yaffa g` schematics: `component`, `service`, `module`, `store`, `pipe`, `guard`, `resolver`, `interceptor`, `token` (with `--dry-run`, `--skip-tests`, `--flat`)
+  - Bundled `AGENTS.md` / `llms.txt` inside the npm package for AI coding agents
   - Universal `yaffa-lsp --stdio` language server (Neovim, Zed, Helix, Sublime, Emacs, JetBrains) + bundled VS Code extension (`vscode-yaffa.vsix`) auto-installed on `postinstall`
 
 
@@ -127,8 +129,10 @@ Components pair a TypeScript class with external .html and .scss files scoped au
 - Class & Style Bindings: `[class.active]="isSelected"`, `[style.color]="statusColor"`, and kebab-case `[style.background-color]="bg"`
 - Inline SVG: `<svg>` and child SVG elements are created with the SVG namespace automatically
 - Host Bindings & Listeners: `@Reflect('class.active')`, `@Reflect('attr.disabled')`, `@On('click')`
-- Conditionals: `*if="!isLoading && user"` with optional adjacent `*else` sibling
-- Keyed & Nested Loops: `*for="item of items; index as i; trackBy: item.id"` (per-row isolated pools for nested `*for`)
+- Conditionals & Switch: `*if="!isLoading && user"`, `*else-if`, `*else`, and `*switch` / `*case` / `*default` (lazily mounted with automatic cleanup)
+- Keyed & Nested Loops: `*for="item of items; index as i; trackBy: item.id"` with optional `*empty` fallback (per-row isolated pools for nested `*for`)
+- Deferred Rendering & Refs: `*defer="viewport|idle|interaction|cond"`, `#ref` template references (`@ViewChild`), and `use:*` directives (`use:clickOutside`, `use:autofocus`, `use:trapFocus`, `use:tooltip`, `use:intersectionObserver`)
+- Built-in Elements: `<router-link>`, `<router-outlet>`, `<error-boundary>`, `<suspense>`, `<modal-dialog>`, `<tooltip-overlay>`, `<devtools-overlay>`
 
 ### 2. Reactivity, Lifecycle & Dependency Injection (@leroidespoissons/yaffa/core)
 
@@ -197,10 +201,12 @@ export class TasksComponent {
 export class AppStore extends Store<AppState, AppAction> {
   constructor() {
     super(appReducer, initialState, [effectActionMiddleware]);
+    this.registerAutoTask(loadTasks, { run: 'firstMountOnly' });
+    this.enableLocalSync({ key: 'app-state', storage: 'localStorage', syncOn: 'change' });
   }
 }
 ```
-Call `this.store.connect(this)` inside `onMount()` to automatically schedule batched DOM updates whenever state changes.
+Injected `Store` fields **auto-connect on component mount** and auto-disconnect on unmount. Select reactive slices directly as component properties with `items = this.store.select('items')`, compose reducers with `createAction` / `createReducer` / `combineReducers` / `createEntityAdapter` / `createSelector`, and react across stores with `watchStore()`.
 
 ### 5. HTTP Client (@leroidespoissons/yaffa/http)
 

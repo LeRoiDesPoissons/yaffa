@@ -10,6 +10,7 @@ import { runRoutes } from './run-routes';
 import { runToolCommand } from './run-script';
 import { runSetupIde } from './run-setup-ide';
 import { runApiSync } from './run-api-sync';
+import { runDocs } from './run-docs';
 
 const YAFFA_VERSION = (() => {
   try {
@@ -92,6 +93,12 @@ export function runCli(argv = process.argv) {
   } else if (command === 'setup-ide') {
     const ok = runSetupIde({ silent, editor });
     if (!ok) process.exit(1);
+  } else if (command === 'docs') {
+    const ok = runDocs(arg1, 'docs');
+    if (!ok) process.exit(1);
+  } else if (command === 'llms') {
+    const ok = runDocs(undefined, 'llms');
+    if (!ok) process.exit(1);
   } else {
     printHelp();
     process.exit(1);
@@ -111,6 +118,8 @@ Commands:
   ${colors.cyan('yaffa doctor')}                    Check project tsconfig, Vite config, and environment
   ${colors.cyan('yaffa routes')}                    Print resolved routes from *.module.ts files
   ${colors.cyan('yaffa api:sync <file-or-url>')}    Generate src/yaffa-api.d.ts from an OpenAPI 3.x spec
+  ${colors.cyan('yaffa docs [topic|list]')}         Print bundled Yaffa agent/developer reference (AGENTS.md)
+  ${colors.cyan('yaffa llms')}                      Print concise LLM index (llms.txt)
   ${colors.cyan('yaffa setup-ide')}                 Install the Yaffa VS Code extension for template IntelliSense
   ${colors.cyan('yaffa g component <path/name>')}   Generate & auto-register a component (+ spec)
   ${colors.cyan('yaffa g service <path/name>')}     Generate & auto-register a service

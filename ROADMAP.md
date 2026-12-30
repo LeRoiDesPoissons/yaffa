@@ -13,6 +13,11 @@
 - [x] **Autotask**: Allow an effectAction to be called automatically when a store connects to a component (firstMountOnly / Always / AfterXAmountOfTime /  Conditional based on store content)
 - [x] **Local sync**: Allow a store to connect to a local storage solution (localstorage, sessionstorage, write as json, custom solution) with (optional) conditional restore, finegrained control over when the sync happens (every change, onUnmount, specific condition), when to wipe to local storage (unMount, condition, after X time after last usage)
 
+## AI & Agent Ergonomics
+- [x] **Bundled `AGENTS.md` / `llms.txt` & Synced Package Docs**: Ship a concise, authoritative `AGENTS.md` / `llms.txt` alongside a synced `README.md` directly inside the published `@leroidespoissons/yaffa` npm package (`"files"`).
+- [x] **Scaffold Agent Guidance in `yaffa new` & `yaffa docs` CLI**: Generate a lightweight `AGENTS.md` pointer in newly scaffolded apps referencing `node_modules/@leroidespoissons/yaffa/AGENTS.md`, and add `yaffa docs [topic|list]` / `yaffa llms` CLI commands.
+- [x] **"Did You Mean?" Compiler Diagnostics for Angular/Vue Syntax**: Emit targeted hints in `template-compiler` and `typecheck` when templates use common Angular/Vue false friends (`*ngIf`, `*ngFor`, `(click)`, `[(ngModel)]`, `v-if`, `:prop`) suggesting the Yaffa equivalents (`*if`, `*for`, `@click`, `[(value)]`, `[prop]`).
+
 
 # Yaffa Roadmap 4.0
 
@@ -39,8 +44,3 @@
 - [ ] **i18n Pluralization & Lazy Locale Loading**: Support locale-aware pluralization via `Intl.PluralRules` and on-demand async loading of locale translation bundles.
 - [ ] **JSON/XML translation files**: allow use of .json and .xml translation files with validation, can be defined per module so we don't have unnecessary translation baked in the client bundles.
 - [ ] **Allow baked in translations**: If a developer does not wish to support live translations switching we want to offer a static bundle with translations baked in the components. Meaning a language switch does need to reload the full application.
-
-## AI & Agent Ergonomics
-- [ ] **Bundled `AGENTS.md` / `llms.txt` & Synced Package Docs**: Ship a concise, authoritative `AGENTS.md` / `llms.txt` (covering the template DSL, Angular/Vue → Yaffa differences, built-in components/directives/pipes, Store/HTTP/WS recipes, and `yaffa g` / `check` / `test` / `doctor` workflows) alongside an up-to-date `README.md` directly inside the published `@leroidespoissons/yaffa` npm package (`"files"`).
-- [ ] **Scaffold Agent Guidance in `yaffa new` & `yaffa docs` CLI**: Generate a lightweight `AGENTS.md` pointer in newly scaffolded apps referencing `node_modules/@leroidespoissons/yaffa/AGENTS.md`, and add a `yaffa docs` / `yaffa llms` CLI command to print or query installed framework documentation.
-- [ ] **"Did You Mean?" Compiler Diagnostics for Angular/Vue Syntax**: Emit targeted hints in `template-compiler` and `typecheck` when templates use common Angular/Vue false friends (`*ngIf`, `*ngFor`, `(click)`, `[(ngModel)]`, `v-if`) suggesting the Yaffa equivalents (`*if`, `*for`, `@click`, `[(value)]`).
