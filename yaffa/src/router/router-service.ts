@@ -294,17 +294,31 @@ export class RouterService {
     const historyMode = options?.historyMode ?? 'none';
     const scrollToTop = options?.scrollToTop ?? false;
 
-    const url = options?.targetUrl
-      ? new URL(options.targetUrl, window.location.origin)
-      : new URL(window.location.href);
+    let url: URL;
+    try {
+      url = options?.targetUrl
+        ? new URL(options.targetUrl, window.location.origin)
+        : new URL(window.location.href);
+    } catch (err) {
+      this.loadingRef.set(false);
+      this.errorRef.set(err);
+      return;
+    }
     if (url.origin !== window.location.origin) {
+      this.loadingRef.set(false);
       return;
     }
     const pathname = url.pathname;
     const query = Object.fromEntries(url.searchParams.entries());
     const chain = this.matchRouteTree(pathname, this.routes);
 
-    if (!chain || chain.length === 0) return;
+    if (!chain || chain.length === 0) {
+      this.loadingRef.set(false);
+      if (typeof process === 'undefined' || process.env?.NODE_ENV !== 'production') {
+        console.warn(`[yaffa/router] No route matched "${pathname}".`);
+      }
+      return;
+    }
 
     const redirectLevel = chain.find(lvl => Boolean(lvl.route.redirectTo));
     if (redirectLevel && redirectLevel.route.redirectTo) {

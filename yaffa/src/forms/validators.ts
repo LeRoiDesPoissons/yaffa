@@ -24,6 +24,28 @@ export const Validators = {
     return empty ? { required: true } : null;
   },
 
+  requiredTrue(value: unknown): ValidationErrors {
+    return value === true ? null : { requiredTrue: true };
+  },
+
+  min(minVal: number): ValidatorFn {
+    return (value: unknown) => {
+      if (isEmpty(value)) return null;
+      const num = typeof value === 'number' ? value : Number(value);
+      if (Number.isNaN(num)) return null;
+      return num < minVal ? { min: { min: minVal, actual: num } } : null;
+    };
+  },
+
+  max(maxVal: number): ValidatorFn {
+    return (value: unknown) => {
+      if (isEmpty(value)) return null;
+      const num = typeof value === 'number' ? value : Number(value);
+      if (Number.isNaN(num)) return null;
+      return num > maxVal ? { max: { max: maxVal, actual: num } } : null;
+    };
+  },
+
   minLength(min: number): ValidatorFn {
     return (value: unknown) => {
       if (isEmpty(value)) return null;

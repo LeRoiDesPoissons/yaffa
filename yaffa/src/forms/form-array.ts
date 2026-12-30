@@ -60,6 +60,25 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
     return this._entries[index]?.control;
   }
 
+  /** Partially updates existing controls by index without resizing the array. */
+  public patchValue(values: Array<C['value']>): void {
+    if (!Array.isArray(values)) return;
+    this._batching = true;
+    try {
+      for (let i = 0; i < Math.min(values.length, this._entries.length); i++) {
+        const ctrl = this._entries[i].control;
+        if ('patchValue' in ctrl && typeof (ctrl as { patchValue?: (v: unknown) => void }).patchValue === 'function') {
+          (ctrl as { patchValue: (v: unknown) => void }).patchValue(values[i]);
+        } else if ('setValue' in ctrl && typeof (ctrl as { setValue?: (v: unknown) => void }).setValue === 'function') {
+          (ctrl as { setValue: (v: unknown) => void }).setValue(values[i]);
+        }
+      }
+    } finally {
+      this._batching = false;
+    }
+    this.notify();
+  }
+
   private insertInternal(index: number, control: C): void {
     const unsub = control.onChange(() => {
       if (!this._batching) this.notify();

@@ -142,10 +142,14 @@ export function attachStoreLocalSync<S>(
     }
   };
 
+  let stateRevision = 0;
+
   const restoreNow = async (): Promise<boolean> => {
     if (!adapter || restoreOpt === false) return false;
+    const revAtStart = stateRevision;
     try {
       const raw = await adapter.getItem(options.key);
+      if (stopped || stateRevision !== revAtStart) return false;
       if (!raw) return false;
       const parsed = JSON.parse(raw) as PersistedEnvelope<Partial<S>>;
       if (!parsed || typeof parsed !== 'object' || !('state' in parsed)) return false;
@@ -199,6 +203,7 @@ export function attachStoreLocalSync<S>(
 
   const unsubStore = store.subscribe((next, prev) => {
     if (stopped || isRestoring) return;
+    stateRevision++;
     if (options.wipeWhen?.(next)) {
       if (debounceTimer !== null) {
         clearTimeout(debounceTimer);
@@ -217,11 +222,16 @@ export function attachStoreLocalSync<S>(
 
   const unsubDisconnect = store.onComponentDisconnect(remainingCount => {
     if (stopped) return;
+    if (options.wipeOnUnmount && remainingCount === 0) {
+      if (debounceTimer !== null) {
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+      }
+      void wipe();
+      return;
+    }
     if (syncOn === 'unmount') {
       void syncNow();
-    }
-    if (options.wipeOnUnmount && remainingCount === 0) {
-      void wipe();
     }
   });
 

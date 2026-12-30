@@ -151,10 +151,21 @@ export class ScopedWebSocketClient<Prefix extends string = string> {
     const prefixed: Record<string, (payload: any) => any> = {};
     for (const [event, creator] of Object.entries(eventMap)) {
       if (creator) {
-        prefixed[`${this.channelPrefix}${event}`] = (rawPayload: unknown) => {
+        const fullEvent = `${this.channelPrefix}${event}`;
+        prefixed[fullEvent] = (rawPayload: unknown) => {
+          if (options.batchMode === 'array' && Array.isArray(rawPayload)) {
+            const transformed = rawPayload.map(item =>
+              runWsMiddlewares(this.middlewares, {
+                direction: 'receive',
+                event: fullEvent,
+                payload: item,
+              }).payload
+            );
+            return creator(transformed);
+          }
           const ctx = runWsMiddlewares(this.middlewares, {
             direction: 'receive',
-            event: `${this.channelPrefix}${event}`,
+            event: fullEvent,
             payload: rawPayload,
           });
           return creator(ctx.payload);
@@ -191,8 +202,11 @@ export class WebSocketModule {
             }
             if (schema) {
               client.setSchemaValidator(createWsSchemaValidator(schema, schemaMode ?? 'strict'));
+              if (autoConnect) {
+                client.connect(url, connectOpts);
+              }
             } else if (schemaUrl && typeof fetch !== 'undefined') {
-              void fetch(schemaUrl, { headers: { Accept: 'application/json' } })
+              const schemaReady = fetch(schemaUrl, { headers: { Accept: 'application/json' } })
                 .then(res => (res.ok ? (res.json() as Promise<OpenApiDocument>) : null))
                 .then(doc => {
                   if (doc) client.setSchemaValidator(createWsSchemaValidator(doc, schemaMode ?? 'strict'));
@@ -200,8 +214,12 @@ export class WebSocketModule {
                 .catch(err => {
                   console.warn(`[yaffa/ws] Failed to fetch OpenAPI schema from ${schemaUrl}:`, err);
                 });
-            }
-            if (autoConnect) {
+              if (autoConnect) {
+                void schemaReady.finally(() => {
+                  client.connect(url, connectOpts);
+                });
+              }
+            } else if (autoConnect) {
               client.connect(url, connectOpts);
             }
             return client;

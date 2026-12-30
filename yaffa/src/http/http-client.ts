@@ -298,7 +298,8 @@ export class HttpClient {
     const mergedHeaders = mergeHeadersCaseInsensitive(this.defaultHeaders, initialConfig.headers);
     const dedupeKey =
       isGet && !initialConfig.signal && !initialConfig.forceRefresh
-        ? serializedKey ?? `GET:${this.buildUrl(initialConfig.url, initialConfig.params)}:${canonicalHeaderKey(mergedHeaders)}`
+        ? serializedKey ??
+          `GET:${this.buildUrl(initialConfig.url, initialConfig.params)}:${initialConfig.responseType ?? 'json'}:${initialConfig.credentials ?? this.defaultCredentials ?? ''}:${canonicalHeaderKey(mergedHeaders)}`
         : undefined;
 
     if (serializedKey && segments && !initialConfig.forceRefresh) {
@@ -538,18 +539,44 @@ export class HttpClient {
       config = await interceptor(config);
     }
 
+    const scopedMiddlewares = (initialConfig as HttpRequestConfig & { _middlewares?: RequestInterceptor[] })._middlewares;
+    if (scopedMiddlewares && scopedMiddlewares.length > 0) {
+      for (const mw of scopedMiddlewares) {
+        config = await mw(config);
+      }
+    }
+
     const fullUrl = this.buildUrl(config.url, config.params);
 
     if (this.schemaReadyPromise && !this.apiSchema) {
       await this.schemaReadyPromise;
     }
 
-    const matchedOp =
+    let matchedPath =
       this.apiSchema && this.schemaValidationMode !== 'off'
-        ? matchOpenApiPath(fullUrl, this.apiSchema.paths)?.item?.[
-            config.method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete'
-          ]
-        : undefined;
+        ? matchOpenApiPath(fullUrl, this.apiSchema.paths)
+        : null;
+    if (!matchedPath && this.apiSchema && this.schemaValidationMode !== 'off' && this.baseUrl) {
+      matchedPath = matchOpenApiPath(config.url, this.apiSchema.paths);
+      if (!matchedPath) {
+        let basePrefix = this.baseUrl;
+        if (/^https?:\/\//i.test(basePrefix)) {
+          try {
+            basePrefix = new URL(basePrefix).pathname;
+          } catch {
+            // keep raw basePrefix
+          }
+        }
+        basePrefix = basePrefix.replace(/\/+$/, '');
+        if (basePrefix && fullUrl.startsWith(basePrefix)) {
+          const stripped = fullUrl.slice(basePrefix.length) || '/';
+          matchedPath = matchOpenApiPath(stripped, this.apiSchema.paths);
+        }
+      }
+    }
+    const matchedOp = matchedPath?.item?.[
+      config.method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete'
+    ];
 
     if (matchedOp && this.apiSchema && config.body !== undefined) {
       const reqSchema = matchedOp.requestBody?.content?.['application/json']?.schema;

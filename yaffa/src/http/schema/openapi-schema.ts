@@ -145,11 +145,20 @@ export function matchOpenApiPath(
 
   let compiled = compiledPathCache.get(paths);
   if (!compiled) {
-    compiled = Object.entries(paths).map(([pattern, item]) => {
-      const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regexStr = '^' + escaped.replace(/\\\{[^}]+\\\}/g, '[^/]+') + '/?$';
-      return { pattern, regex: new RegExp(regexStr), item };
-    });
+    compiled = Object.entries(paths)
+      .map(([pattern, item]) => {
+        const segments = pattern.split('/').filter(Boolean);
+        const paramCount = segments.filter(s => s.startsWith('{') && s.endsWith('}')).length;
+        const staticCount = segments.length - paramCount;
+        const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regexStr = '^' + escaped.replace(/\\\{[^}]+\\\}/g, '[^/]+') + '/?$';
+        return { pattern, regex: new RegExp(regexStr), item, staticCount, paramCount };
+      })
+      .sort((a, b) => {
+        if (b.staticCount !== a.staticCount) return b.staticCount - a.staticCount;
+        if (a.paramCount !== b.paramCount) return a.paramCount - b.paramCount;
+        return b.pattern.length - a.pattern.length;
+      });
     compiledPathCache.set(paths, compiled);
   }
 

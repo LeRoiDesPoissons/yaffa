@@ -1,3 +1,4 @@
+import { ref } from "../core/reactivity/ref";
 import { FieldsMap, FormValue } from "./types";
 
 /**
@@ -8,7 +9,15 @@ export class Form<T extends FieldsMap = FieldsMap> {
   private _listeners = new Set<(val: FormValue<T>) => void>();
   private _childUnsubs: Array<() => void> = [];
   private _batching = false;
-  public submitted = false;
+  private _submittedRef = ref(false);
+
+  public get submitted(): boolean {
+    return this._submittedRef();
+  }
+
+  public set submitted(val: boolean) {
+    this._submittedRef.set(Boolean(val));
+  }
 
   constructor(public readonly controls: T) {
     for (const ctrl of Object.values(controls)) {

@@ -99,82 +99,32 @@ export class ScopedHttpClient<Prefix extends string = string> {
     return new ScopedHttpClient(this.parent, this.pathPrefix, [...this.middlewares, ...middlewares]);
   }
 
-  private async applyMiddlewares(
-    method: HttpRequestConfig['method'],
-    url: string,
-    body?: unknown,
-    options?: HttpRequestOptions
-  ): Promise<{ url: string; body?: unknown; options?: HttpRequestOptions }> {
-    const fullPath = joinPathPrefix(this.pathPrefix, url);
-    if (this.middlewares.length === 0) {
-      return { url: fullPath, body, options };
-    }
-    let cfg: HttpRequestConfig = {
-      method,
-      url: fullPath,
-      body,
-      headers: { ...(options?.headers ?? {}) },
-      params: options?.params,
-      timeoutMs: options?.timeoutMs,
-      signal: options?.signal,
-      credentials: options?.credentials,
-      retry: options?.retry,
-      cacheKey: options?.cacheKey,
-      cacheTtlMs: options?.cacheTtlMs,
-      forceRefresh: options?.forceRefresh,
-      staleWhileRevalidate: options?.staleWhileRevalidate,
-      onUploadProgress: options?.onUploadProgress,
-      onDownloadProgress: options?.onDownloadProgress,
-      responseType: options?.responseType,
-    };
-    for (const mw of this.middlewares) {
-      cfg = await mw(cfg);
-    }
+  private withScopedOptions(options?: HttpRequestOptions): HttpRequestOptions | undefined {
+    if (this.middlewares.length === 0) return options;
     return {
-      url: cfg.url,
-      body: cfg.body,
-      options: {
-        ...options,
-        headers: cfg.headers,
-        params: cfg.params,
-        timeoutMs: cfg.timeoutMs,
-        signal: cfg.signal,
-        credentials: cfg.credentials,
-        retry: cfg.retry,
-        cacheKey: cfg.cacheKey,
-        cacheTtlMs: cfg.cacheTtlMs,
-        forceRefresh: cfg.forceRefresh,
-        staleWhileRevalidate: cfg.staleWhileRevalidate,
-        onUploadProgress: cfg.onUploadProgress,
-        onDownloadProgress: cfg.onDownloadProgress,
-        responseType: cfg.responseType,
-      },
-    };
+      ...options,
+      _middlewares: this.middlewares,
+    } as HttpRequestOptions;
   }
 
   public async get<T = unknown>(url: ScopedApiPath<Prefix>, options?: HttpRequestOptions): Promise<T> {
-    const req = await this.applyMiddlewares('GET', url, undefined, options);
-    return this.parent.get<T>(req.url, req.options);
+    return this.parent.get<T>(joinPathPrefix(this.pathPrefix, url), this.withScopedOptions(options));
   }
 
   public async post<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
-    const req = await this.applyMiddlewares('POST', url, body, options);
-    return this.parent.post<T>(req.url, req.body, req.options);
+    return this.parent.post<T>(joinPathPrefix(this.pathPrefix, url), body, this.withScopedOptions(options));
   }
 
   public async put<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
-    const req = await this.applyMiddlewares('PUT', url, body, options);
-    return this.parent.put<T>(req.url, req.body, req.options);
+    return this.parent.put<T>(joinPathPrefix(this.pathPrefix, url), body, this.withScopedOptions(options));
   }
 
   public async patch<T = unknown>(url: ScopedApiPath<Prefix>, body?: unknown, options?: HttpRequestOptions): Promise<T> {
-    const req = await this.applyMiddlewares('PATCH', url, body, options);
-    return this.parent.patch<T>(req.url, req.body, req.options);
+    return this.parent.patch<T>(joinPathPrefix(this.pathPrefix, url), body, this.withScopedOptions(options));
   }
 
   public async delete<T = unknown>(url: ScopedApiPath<Prefix>, options?: HttpRequestOptions): Promise<T> {
-    const req = await this.applyMiddlewares('DELETE', url, undefined, options);
-    return this.parent.delete<T>(req.url, req.options);
+    return this.parent.delete<T>(joinPathPrefix(this.pathPrefix, url), this.withScopedOptions(options));
   }
 
   public invalidateCache(matcher: CacheKey | RegExp): void {
@@ -182,9 +132,19 @@ export class ScopedHttpClient<Prefix extends string = string> {
   }
 
   /** Creates a deeper path-scoped client under this prefix, inheriting this client's middlewares. */
-  public scope<SubPrefix extends string>(subPrefix: SubPrefix): ScopedHttpClient<`${Prefix}${SubPrefix}`> {
-    const combined = joinPathPrefix(this.pathPrefix, subPrefix) as `${Prefix}${SubPrefix}`;
-    return new ScopedHttpClient(this.parent, combined, this.middlewares);
+  public scope<SubPrefix extends string>(
+    subPrefix: SubPrefix
+  ): ScopedHttpClient<
+    Prefix extends `${infer P}/`
+      ? SubPrefix extends `/${infer S}`
+        ? `${P}/${S}`
+        : `${P}/${SubPrefix}`
+      : SubPrefix extends `/${infer S}`
+        ? `${Prefix}/${S}`
+        : `${Prefix}/${SubPrefix}`
+  > {
+    const combined = joinPathPrefix(this.pathPrefix, subPrefix);
+    return new ScopedHttpClient(this.parent, combined, this.middlewares) as any;
   }
 }
 

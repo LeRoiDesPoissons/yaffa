@@ -149,13 +149,28 @@ export class WebSocketClient {
     }
   }
 
-  private enqueueFrame(frame: string): void {
+  private enqueueFrame(frame: string, rpcId?: string): boolean {
     const maxQueue = this.options.maxQueueSize ?? 100;
-    if (maxQueue <= 0) return;
+    if (maxQueue <= 0) return false;
     while (this.queue.length >= maxQueue) {
-      this.queue.shift();
+      const evicted = this.queue.shift();
+      if (evicted) {
+        try {
+          const parsed = JSON.parse(evicted) as { id?: string };
+          if (parsed.id && this.pendingRpc.has(parsed.id)) {
+            const pending = this.pendingRpc.get(parsed.id)!;
+            clearTimeout(pending.timer);
+            this.pendingRpc.delete(parsed.id);
+            pending.reject(new Error(`[yaffa/ws] RPC frame "${parsed.id}" evicted from outbound queue.`));
+          }
+        } catch {
+          // Non-JSON custom frame
+        }
+      }
     }
     this.queue.push(frame);
+    void rpcId;
+    return true;
   }
 
   /**
@@ -181,19 +196,33 @@ export class WebSocketClient {
     });
 
     return new Promise<TRes>((resolve, reject) => {
+      if (!this.socket || this.socket.readyState !== WS_OPEN) {
+        const queued = this.enqueueFrame(frame, id);
+        if (!queued) {
+          reject(new Error(`[yaffa/ws] Cannot send RPC "${ctx.event}": socket is disconnected and maxQueueSize is 0.`));
+          return;
+        }
+      } else {
+        this.socket.send(frame);
+      }
+
       const timer = setTimeout(() => {
         this.pendingRpc.delete(id);
         reject(new Error(`[yaffa/ws] RPC request "${ctx.event}" timed out after ${timeoutMs}ms.`));
       }, timeoutMs);
 
       this.pendingRpc.set(id, { resolve, reject, timer });
-
-      if (this.socket && this.socket.readyState === WS_OPEN) {
-        this.socket.send(frame);
-      } else {
-        this.enqueueFrame(frame);
-      }
     });
+  }
+
+  /** Lifecycle hook called automatically by `DIContainer.dispose()` when a scoped injector tears down. */
+  public onDestroy(): void {
+    this.disconnect();
+  }
+
+  /** Alias for {@link onDestroy} / {@link disconnect}. */
+  public dispose(): void {
+    this.disconnect();
   }
 
   /**
@@ -408,7 +437,13 @@ export class WebSocketClient {
     ws.addEventListener('message', (event: { data?: unknown }) => {
       if (this.socket !== ws) return;
       const raw = typeof event.data === 'string' ? event.data : String(event.data ?? '');
-      this.rawListeners.forEach(fn => fn(raw));
+      this.rawListeners.forEach(fn => {
+        try {
+          fn(raw);
+        } catch (err) {
+          console.error('[yaffa/ws] Raw message listener error:', err);
+        }
+      });
 
       const deserialize =
         this.options.deserialize ??
@@ -447,6 +482,15 @@ export class WebSocketClient {
         if (envelope.error !== undefined) {
           pending.reject(envelope.error);
         } else {
+          if (this.validatorHook) {
+            try {
+              this.validatorHook('receive', recvCtx.event, recvCtx.payload);
+            } catch (err) {
+              this.lastError.set(err);
+              pending.reject(err);
+              return;
+            }
+          }
           pending.resolve(recvCtx.payload);
         }
         return;
@@ -463,7 +507,11 @@ export class WebSocketClient {
       const handlers = this.listeners.get(recvCtx.event);
       if (handlers) {
         for (const fn of Array.from(handlers)) {
-          fn(recvCtx.payload);
+          try {
+            fn(recvCtx.payload);
+          } catch (err) {
+            console.error(`[yaffa/ws] Event listener error for "${recvCtx.event}":`, err);
+          }
         }
       }
     });
