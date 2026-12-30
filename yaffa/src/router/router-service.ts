@@ -1,3 +1,4 @@
+import { recordDevToolsEvent } from "../core/devtools/history";
 import { ModuleConstructor, ModuleWithProviders, prefixRoutes, registerModule } from "../core/module";
 import { ref } from "../core/reactivity";
 import { ComponentConstructor, Constructor } from "../core/types";
@@ -40,6 +41,8 @@ export class RouterService {
   private loadingRef = ref<boolean>(false);
   private errorRef = ref<unknown>(null);
   private prefetchedRoutes = new WeakMap<Route, Promise<void>>();
+  private compiledRouteCache = new WeakMap<Route, Map<string, { regex: RegExp; paramNames: string[] }>>();
+  private lastCommittedUrl = '';
   private onPopState = () => {
     void this.handlePopState();
   };
@@ -75,6 +78,8 @@ export class RouterService {
     this.listeners.clear();
     this.navigationId = 0;
     this.prefetchedRoutes = new WeakMap();
+    this.compiledRouteCache = new WeakMap();
+    this.lastCommittedUrl = '';
     this.currentRef.set({ path: '/', params: {}, query: {}, data: {} });
     this.loadingRef.set(false);
     this.errorRef.set(null);
@@ -112,7 +117,13 @@ export class RouterService {
   private async handlePopState() {
     const navId = ++this.navigationId;
     const outcome = await this.runDeactivateGuards(navId);
-    if (navId !== this.navigationId || !outcome.allow) return;
+    if (navId !== this.navigationId) return;
+    if (!outcome.allow) {
+      if (this.lastCommittedUrl && typeof window !== 'undefined') {
+        window.history.pushState({}, '', this.lastCommittedUrl);
+      }
+      return;
+    }
     if (outcome.redirectTo) {
       await this.resolveLocation({
         targetUrl: outcome.redirectTo,
@@ -217,7 +228,12 @@ export class RouterService {
     const options: NavigateOptions =
       typeof optionsOrReplace === 'boolean' ? { replace: optionsOrReplace } : optionsOrReplace;
 
-    const checkUrl = new URL(to, window.location.origin);
+    let checkUrl: URL;
+    try {
+      checkUrl = new URL(to, window.location.origin);
+    } catch {
+      return;
+    }
     if (checkUrl.origin !== window.location.origin) {
       return;
     }
@@ -227,7 +243,8 @@ export class RouterService {
         ? this.buildUrl(to, options.query, options.mergeQuery)
         : to;
 
-    const isSameUrl = targetUrl === window.location.pathname + window.location.search;
+    const currentFull = window.location.pathname + window.location.search + window.location.hash;
+    const isSameUrl = targetUrl === currentFull;
     if (isSameUrl && this.errorRef() === null) return;
 
     const navId = ++this.navigationId;
@@ -361,17 +378,22 @@ export class RouterService {
           }
         }
         if (level.route.resolve) {
+          const entries = Object.entries(level.route.resolve);
+          const resolvedEntries = await Promise.all(
+            entries.map(async ([key, resolver]) => [key, await resolver(snapshot)] as const)
+          );
+          if (navId !== this.navigationId) return;
           const resolvedData: Record<string, unknown> = {};
-          for (const [key, resolver] of Object.entries(level.route.resolve)) {
-            resolvedData[key] = await resolver(snapshot);
-            if (navId !== this.navigationId) return;
+          for (const [key, val] of resolvedEntries) {
+            resolvedData[key] = val;
           }
           snapshot.data = { ...snapshot.data, ...resolvedData };
         }
       }
 
       // 4. Load lazy modules inside the same try/catch so loading/error boundaries apply
-      const lazyLevel = chain.find(lvl => lvl.route.loadModule && !lvl.route.children);
+      const lazyIdxInChain = chain.findIndex(lvl => lvl.route.loadModule && !lvl.route.children);
+      const lazyLevel = lazyIdxInChain !== -1 ? chain[lazyIdxInChain] : undefined;
       if (lazyLevel && lazyLevel.route.loadModule) {
         const modExports = await lazyLevel.route.loadModule();
         if (navId !== this.navigationId) return;
@@ -397,11 +419,15 @@ export class RouterService {
           if (subMeta) {
             const prefixedRoutes = prefixRoutes(subMeta.routes || [], prefix);
             registerModule(ModOrWrapper, '', { registerRoutes: false });
-            const lazyIdx = this.routes.indexOf(lazyLevel.route);
+            const ownerList =
+              lazyIdxInChain > 0 && chain[lazyIdxInChain - 1].route.children
+                ? chain[lazyIdxInChain - 1].route.children!
+                : this.routes;
+            const lazyIdx = ownerList.indexOf(lazyLevel.route);
             if (lazyIdx !== -1) {
-              this.routes.splice(lazyIdx, 1, ...prefixedRoutes);
+              ownerList.splice(lazyIdx, 1, ...prefixedRoutes);
             } else {
-              this.routes.push(...prefixedRoutes);
+              ownerList.push(...prefixedRoutes);
             }
             lazyLevel.route.loadModule = undefined;
             await this.resolveLocation({ ...options, navId, redirectDepth: redirectDepth + 1 });
@@ -415,7 +441,13 @@ export class RouterService {
       this.errorRef.set(err);
       for (let d = chain.length - 1; d >= 0; d--) {
         if (chain[d].route.errorComponent) {
-          this.renderTagIntoDepth(Math.min(d, 0), chain[d].route.errorComponent!, { error: err });
+          let depth = 0;
+          for (let i = 0; i < d; i++) {
+            if (chain[i].route.component || chain[i].route.loadComponent || chain[i].route.loadingComponent) {
+              depth++;
+            }
+          }
+          this.renderTagIntoDepth(depth, chain[d].route.errorComponent!, { error: err });
           return;
         }
       }
@@ -430,10 +462,16 @@ export class RouterService {
     } else if (historyMode === 'replace' && options?.targetUrl) {
       window.history.replaceState({}, '', options.targetUrl);
     }
+    this.lastCommittedUrl = window.location.pathname + window.location.search + window.location.hash;
 
     this.current = snapshot;
     this.activeChain = chain;
     this.renderedChain = chain.filter(lvl => Boolean(lvl.route.component));
+    recordDevToolsEvent({
+      type: 'route',
+      label: this.lastCommittedUrl,
+      detail: { url: this.lastCommittedUrl, params: snapshot.params, query: snapshot.query },
+    });
 
     const titleLevel = [...chain].reverse().find(lvl => Boolean(lvl.route.title));
     if (titleLevel?.route.title && typeof document !== 'undefined') {
@@ -463,26 +501,37 @@ export class RouterService {
       if (route.path === '*') continue;
 
       const fullPattern = this.joinPaths(parentPath, route.path);
-      const paramNames: string[] = [];
-      const escapedPattern = fullPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regexStr = escapedPattern.replace(/:([a-zA-Z0-9_]+)/g, (_, name) => {
-        paramNames.push(name);
-        return '([^/]+)';
-      });
-
       const hasChildren = Boolean(route.children && route.children.length > 0);
       const isLazyModule = Boolean(route.loadModule);
       const isPrefixMatch =
         hasChildren || isLazyModule || route.pathMatch === 'prefix';
 
-      const normalizedPattern = regexStr === '/' ? '/' : regexStr.replace(/\/$/, '');
-      const pattern =
-        normalizedPattern === '/'
-          ? isPrefixMatch
-            ? '^/.*$'
-            : '^/$'
-          : `^${normalizedPattern}${isPrefixMatch ? '(?:/.*)?$' : '/?$'}`;
-      const match = pathname.match(new RegExp(pattern));
+      const cacheKey = `${fullPattern}|${isPrefixMatch ? 'p' : 'e'}`;
+      let perRoute = this.compiledRouteCache.get(route);
+      if (!perRoute) {
+        perRoute = new Map();
+        this.compiledRouteCache.set(route, perRoute);
+      }
+      let compiled = perRoute.get(cacheKey);
+      if (!compiled) {
+        const paramNames: string[] = [];
+        const escapedPattern = fullPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regexStr = escapedPattern.replace(/:([a-zA-Z0-9_]+)/g, (_, name) => {
+          paramNames.push(name);
+          return '([^/]+)';
+        });
+        const normalizedPattern = regexStr === '/' ? '/' : regexStr.replace(/\/$/, '');
+        const pattern =
+          normalizedPattern === '/'
+            ? isPrefixMatch
+              ? '^/.*$'
+              : '^/$'
+            : `^${normalizedPattern}${isPrefixMatch ? '(?:/.*)?$' : '/?$'}`;
+        compiled = { regex: new RegExp(pattern), paramNames };
+        perRoute.set(cacheKey, compiled);
+      }
+      const { paramNames } = compiled;
+      const match = pathname.match(compiled.regex);
 
       if (match) {
         const params: Record<string, string> = {};

@@ -7,6 +7,8 @@ export interface TestHttpRequest {
   flush(body: unknown, init?: { status?: number; statusText?: string; headers?: Record<string, string> }): void;
   /** Resolves the pending fetch with an HTTP error status (e.g. 404 or 500). */
   error(status: number, body?: unknown, statusText?: string): void;
+  /** Rejects the pending fetch with a network error (e.g. TypeError: Failed to fetch). */
+  networkError(err?: unknown): void;
 }
 
 interface PendingFetch {
@@ -15,19 +17,24 @@ interface PendingFetch {
   headers: Record<string, string>;
   body: BodyInit | null | undefined;
   resolve: (res: Response) => void;
+  reject: (err: unknown) => void;
 }
+
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 /**
  * Angular-style HTTP mock backend for testing `HttpClient` and services without manual `fetch` stubbing.
  */
 export class HttpTestingController {
   private originalFetch: typeof fetch | undefined;
+  private wasInstalled = false;
   private pending: PendingFetch[] = [];
 
   /** Installs the mock `fetch` interceptor on `globalThis`. */
   public install(): this {
-    if (!this.originalFetch && typeof globalThis.fetch === 'function') {
-      this.originalFetch = globalThis.fetch;
+    if (!this.wasInstalled) {
+      this.originalFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined;
+      this.wasInstalled = true;
     }
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -45,8 +52,24 @@ export class HttpTestingController {
         }
       }
 
-      return new Promise<Response>(resolve => {
-        this.pending.push({ url, method, headers, body: init?.body, resolve });
+      return new Promise<Response>((resolve, reject) => {
+        const entry: PendingFetch = { url, method, headers, body: init?.body, resolve, reject };
+        if (init?.signal) {
+          const onAbort = () => {
+            this.pending = this.pending.filter(p => p !== entry);
+            const abortErr =
+              typeof DOMException !== 'undefined'
+                ? new DOMException('Aborted', 'AbortError')
+                : Object.assign(new Error('Aborted'), { name: 'AbortError' });
+            reject(abortErr);
+          };
+          if (init.signal.aborted) {
+            onAbort();
+            return;
+          }
+          init.signal.addEventListener('abort', onAbort, { once: true });
+        }
+        this.pending.push(entry);
       });
     }) as typeof fetch;
     return this;
@@ -54,11 +77,40 @@ export class HttpTestingController {
 
   /** Restores the original `globalThis.fetch` and clears pending requests. */
   public restore(): void {
-    if (this.originalFetch) {
-      globalThis.fetch = this.originalFetch;
+    if (this.wasInstalled) {
+      if (this.originalFetch) {
+        globalThis.fetch = this.originalFetch;
+      } else {
+        delete (globalThis as unknown as { fetch?: unknown }).fetch;
+      }
       this.originalFetch = undefined;
+      this.wasInstalled = false;
     }
     this.pending = [];
+  }
+
+  private matches(
+    req: PendingFetch,
+    matcher: string | RegExp | ((r: { url: string; method: string }) => boolean)
+  ): boolean {
+    if (typeof matcher === 'string') return req.url === matcher;
+    if (matcher instanceof RegExp) {
+      if (matcher.global || matcher.sticky) matcher.lastIndex = 0;
+      return matcher.test(req.url);
+    }
+    return matcher({ url: req.url, method: req.method });
+  }
+
+  /** Asserts that no pending request matches `matcher`. */
+  public expectNone(
+    matcher: string | RegExp | ((req: { url: string; method: string }) => boolean)
+  ): void {
+    const matches = this.pending.filter(p => this.matches(p, matcher));
+    if (matches.length > 0) {
+      throw new Error(
+        `[yaffa/testing] Expected no matching HTTP requests for ${String(matcher)}, found ${matches.length}.`
+      );
+    }
   }
 
   /**
@@ -68,11 +120,7 @@ export class HttpTestingController {
   public expectOne(
     matcher: string | RegExp | ((req: { url: string; method: string }) => boolean)
   ): TestHttpRequest {
-    const matches = this.pending.filter(p => {
-      if (typeof matcher === 'string') return p.url === matcher;
-      if (matcher instanceof RegExp) return matcher.test(p.url);
-      return matcher({ url: p.url, method: p.method });
-    });
+    const matches = this.pending.filter(p => this.matches(p, matcher));
 
     if (matches.length !== 1) {
       throw new Error(
@@ -89,14 +137,16 @@ export class HttpTestingController {
       headers: req.headers,
       body: req.body,
       flush(body, init = {}) {
+        const status = init.status ?? 200;
+        const isNullBody = NULL_BODY_STATUSES.has(status);
         const isString = typeof body === 'string';
-        const payload = body === undefined ? '' : isString ? body : JSON.stringify(body);
+        const payload = isNullBody ? null : body === undefined ? '' : isString ? body : JSON.stringify(body);
         const headers: Record<string, string> = {
-          ...(isString ? {} : { 'content-type': 'application/json' }),
+          ...(isString || isNullBody ? {} : { 'content-type': 'application/json' }),
           ...(init.headers ?? {}),
         };
         const res = new Response(payload, {
-          status: init.status ?? 200,
+          status,
           statusText: init.statusText ?? 'OK',
           headers,
         });
@@ -104,14 +154,18 @@ export class HttpTestingController {
         req.resolve(res);
       },
       error(status, body = { error: 'Error' }, statusText = 'Error') {
-        const payload = typeof body === 'string' ? body : JSON.stringify(body);
+        const isNullBody = NULL_BODY_STATUSES.has(status);
+        const payload = isNullBody ? null : typeof body === 'string' ? body : JSON.stringify(body);
         const res = new Response(payload, {
           status,
           statusText,
-          headers: { 'content-type': 'application/json' },
+          headers: isNullBody ? {} : { 'content-type': 'application/json' },
         });
         Object.defineProperty(res, 'url', { value: req.url });
         req.resolve(res);
+      },
+      networkError(err = new TypeError('Failed to fetch')) {
+        req.reject(err);
       },
     };
   }

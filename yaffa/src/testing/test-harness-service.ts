@@ -1,4 +1,4 @@
-import { Injector, Module, Provider, registerModule, resetRegisteredModules, setLocale } from "../core";
+import { clearDevToolsHistory, clearSharedStyles, Injector, Module, Provider, registerModule, resetRegisteredModules, resetRenderStats, setLocale } from "../core";
 import { Router } from "../router";
 import { ComponentFixture } from "./helpers";
 import { TestingModuleConfig } from "./types";
@@ -54,6 +54,9 @@ export class TestHarnessService {
     Injector.clear();
     resetRegisteredModules();
     Router.reset();
+    clearSharedStyles();
+    resetRenderStats();
+    clearDevToolsHistory();
     if (typeof window !== 'undefined') {
       try {
         window.history.replaceState({}, '', '/');

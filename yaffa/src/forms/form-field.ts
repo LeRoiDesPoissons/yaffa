@@ -147,6 +147,21 @@ export class FormField<T = unknown> {
     this._listeners.forEach(fn => fn(this._value));
   }
 
+  /** Manually attaches or clears validation errors (e.g. server-side field errors). */
+  public setErrors(errors: ValidationErrors): void {
+    this.errors = errors;
+    this._listeners.forEach(fn => fn(this._value));
+  }
+
+  /** Aborts any in-flight async validation and clears all listeners. */
+  public destroy(): void {
+    this._asyncAbort?.abort();
+    this._asyncAbort = null;
+    this._asyncRunId++;
+    this.pending = false;
+    this._listeners.clear();
+  }
+
   public onChange(fn: (val: T) => void): () => void {
     this._listeners.add(fn);
     return () => this._listeners.delete(fn);

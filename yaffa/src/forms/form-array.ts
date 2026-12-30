@@ -15,7 +15,7 @@ interface ArrayEntry<C extends ArrayControl> {
  */
 export class FormArray<C extends ArrayControl = FormField<any>> {
   private _entries: ArrayEntry<C>[] = [];
-  private _listeners = new Set<(val: unknown[]) => void>();
+  private _listeners = new Set<(val: Array<C['value']>) => void>();
   private _dirty = false;
   private _batching = false;
 
@@ -32,7 +32,7 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
     return this._entries.length;
   }
 
-  public get value(): unknown[] {
+  public get value(): Array<C['value']> {
     return this._entries.map(e => e.control.value);
   }
 
@@ -86,6 +86,9 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
     if (removed) {
       this._dirty = true;
       removed.unsub();
+      if ('destroy' in removed.control && typeof (removed.control as { destroy?: () => void }).destroy === 'function') {
+        (removed.control as { destroy: () => void }).destroy();
+      }
       this.notify();
     }
   }
@@ -93,7 +96,12 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
   public clear(): void {
     if (this._entries.length === 0) return;
     this._dirty = true;
-    for (const entry of this._entries) entry.unsub();
+    for (const entry of this._entries) {
+      entry.unsub();
+      if ('destroy' in entry.control && typeof (entry.control as { destroy?: () => void }).destroy === 'function') {
+        (entry.control as { destroy: () => void }).destroy();
+      }
+    }
     this._entries = [];
     this.notify();
   }
@@ -103,6 +111,7 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
   }
 
   public markAllAsTouched(): void {
+    const wasBatching = this._batching;
     this._batching = true;
     try {
       for (const { control } of this._entries) {
@@ -110,9 +119,9 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
         else control.markAsTouched();
       }
     } finally {
-      this._batching = false;
+      this._batching = wasBatching;
     }
-    this.notify();
+    if (!wasBatching) this.notify();
   }
 
   public async validateAsync(): Promise<boolean> {
@@ -120,24 +129,35 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
     return results.every(Boolean);
   }
 
-  public reset(): void {
+  public reset(values?: Array<C['value']>): void {
     this._dirty = false;
     this._batching = true;
     try {
-      this._entries.forEach(e => e.control.reset());
+      this._entries.forEach((e, idx) => {
+        if (values && idx < values.length) {
+          e.control.reset(values[idx] as never);
+        } else {
+          e.control.reset();
+        }
+      });
     } finally {
       this._batching = false;
     }
     this.notify();
   }
 
-  public onChange(fn: (val: unknown[]) => void): () => void {
+  public onChange(fn: (val: Array<C['value']>) => void): () => void {
     this._listeners.add(fn);
     return () => this._listeners.delete(fn);
   }
 
   public destroy(): void {
-    for (const entry of this._entries) entry.unsub();
+    for (const entry of this._entries) {
+      entry.unsub();
+      if ('destroy' in entry.control && typeof (entry.control as { destroy?: () => void }).destroy === 'function') {
+        (entry.control as { destroy: () => void }).destroy();
+      }
+    }
     this._entries = [];
     this._listeners.clear();
   }

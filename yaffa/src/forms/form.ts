@@ -100,6 +100,25 @@ export class Form<T extends FieldsMap = FieldsMap> {
     }
   }
 
+  /** Partially updates controls matching keys in `values` without resetting untouched controls. */
+  public patchValue(values: Partial<FormValue<T>>): void {
+    this._batching = true;
+    try {
+      for (const [key, val] of Object.entries(values)) {
+        if (!Object.prototype.hasOwnProperty.call(this.controls, key)) continue;
+        const ctrl = this.controls[key];
+        if ('patchValue' in ctrl && typeof (ctrl as { patchValue?: (v: unknown) => void }).patchValue === 'function') {
+          (ctrl as { patchValue: (v: unknown) => void }).patchValue(val);
+        } else if ('setValue' in ctrl && typeof (ctrl as { setValue?: (v: unknown) => void }).setValue === 'function') {
+          (ctrl as { setValue: (v: unknown) => void }).setValue(val);
+        }
+      }
+    } finally {
+      this._batching = false;
+    }
+    this._listeners.forEach(fn => fn(this.value));
+  }
+
   /** Resets all controls to their initial values (or provided overrides) and clears dirty/touched/submitted flags. */
   public reset(values?: Partial<FormValue<T>> | null) {
     this.submitted = false;
@@ -107,7 +126,7 @@ export class Form<T extends FieldsMap = FieldsMap> {
     try {
       const record = (values ?? {}) as Record<string, never>;
       for (const [key, ctrl] of Object.entries(this.controls)) {
-        if (values != null && key in values) {
+        if (values != null && Object.prototype.hasOwnProperty.call(values, key)) {
           ctrl.reset(record[key]);
         } else {
           ctrl.reset();
@@ -124,10 +143,15 @@ export class Form<T extends FieldsMap = FieldsMap> {
     return () => this._listeners.delete(fn);
   }
 
-  /** Unsubscribes this form from all child controls. */
+  /** Unsubscribes this form from all child controls and cascades `destroy()` to children. */
   public destroy(): void {
     this._childUnsubs.forEach(fn => fn());
     this._childUnsubs = [];
+    for (const ctrl of Object.values(this.controls)) {
+      if ('destroy' in ctrl && typeof (ctrl as { destroy?: () => void }).destroy === 'function') {
+        (ctrl as { destroy: () => void }).destroy();
+      }
+    }
     this._listeners.clear();
   }
 }
