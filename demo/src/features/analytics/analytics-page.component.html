@@ -1,0 +1,54 @@
+<div class="analytics">
+  <div class="header">
+    <div>
+      <h1>{{ tr('analytics.title') }}</h1>
+      <p class="muted">Lazy-loaded feature module chunk with derived signals &amp; WebSocket RPC</p>
+    </div>
+    <button class="btn btn-primary" type="button" [disabled]="pinging" @click="runPing">
+      {{ tr('analytics.ping') }}
+    </button>
+  </div>
+
+  <p class="ping-result" *if="lastPing">{{ lastPing }}</p>
+
+  <div class="kpi-grid">
+    <ui-card>
+      <span slot="header">Completion Rate</span>
+      <div class="kpi-val">{{ completionRate() }}%</div>
+    </ui-card>
+    <ui-card>
+      <span slot="header">Total Tasks</span>
+      <div class="kpi-val">{{ counts().all | number }}</div>
+    </ui-card>
+    <ui-card>
+      <span slot="header">Allocated Budget</span>
+      <div class="kpi-val">{{ totalBudget() | currency:'USD' }}</div>
+    </ui-card>
+  </div>
+
+  <ui-card>
+    <span slot="header">Tasks by Priority &amp; Budget</span>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Assignee</th>
+            <th>Budget</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *for="task of allTasks(); trackBy: task.id">
+            <td>{{ task.title }}</td>
+            <td>{{ task.priority | priorityBadge }}</td>
+            <td>{{ task.status }}</td>
+            <td>{{ task.assignee }}</td>
+            <td>{{ task.budget | currency:'USD' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ui-card>
+</div>

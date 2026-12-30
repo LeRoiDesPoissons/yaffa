@@ -1,0 +1,34 @@
+<div class="detail-wrap">
+  <router-link to="/tasks" class="back-link">← Back to Task Board</router-link>
+
+  <ui-card *if="activeTask">
+    <span slot="header">{{ activeTask.title }}</span>
+    <div class="detail-meta">
+      <span class="pill">{{ activeTask.status }}</span>
+      <span class="pill">{{ activeTask.priority | priorityBadge }}</span>
+      <span>Assignee: <strong>{{ activeTask.assignee }}</strong></span>
+      <span>Budget: <strong>{{ activeTask.budget | currency:'USD' }}</strong></span>
+    </div>
+    <p class="detail-desc">{{ activeTask.description }}</p>
+  </ui-card>
+
+  <ui-card class="comments-card">
+    <span slot="header">Comments ({{ (comments.data() ?? []).length }})</span>
+
+    <div class="comments-list">
+      <div class="comment" *for="c of comments.data() ?? []; trackBy: c.id">
+        <div class="comment-head">
+          <strong>{{ c.author }}</strong>
+          <span>{{ c.createdAt | date:'short' }}</span>
+        </div>
+        <p>{{ c.body }}</p>
+      </div>
+      <p *empty class="muted">No comments yet. Start the discussion below.</p>
+    </div>
+
+    <form class="comment-form" @submit="postComment($event)">
+      <input class="input" type="text" [(value)]="commentBody" placeholder="Write a comment..." />
+      <button class="btn btn-primary" type="submit" [disabled]="submitting">Post</button>
+    </form>
+  </ui-card>
+</div>

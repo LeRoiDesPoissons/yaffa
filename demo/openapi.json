@@ -1,0 +1,239 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TaskFlow API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/tasks": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Task" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateTaskInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Task" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/stats": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TaskStats" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Task" }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string" },
+                  "description": { "type": "string" },
+                  "status": { "type": "string", "enum": ["todo", "in-progress", "done"] },
+                  "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+                  "tags": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Task" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/tasks/{id}/comments": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/TaskComment" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["author", "body"],
+                "properties": {
+                  "author": { "type": "string" },
+                  "body": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TaskComment" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Task": {
+        "type": "object",
+        "required": ["id", "title", "status", "priority", "tags", "budget", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "status": { "type": "string", "enum": ["todo", "in-progress", "done"] },
+          "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+          "assignee": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "budget": { "type": "number" },
+          "createdAt": { "type": "string" }
+        }
+      },
+      "CreateTaskInput": {
+        "type": "object",
+        "required": ["title", "priority", "tags"],
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+          "assignee": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "budget": { "type": "number" }
+        }
+      },
+      "TaskStats": {
+        "type": "object",
+        "required": ["total", "todo", "inProgress", "done", "totalBudget"],
+        "properties": {
+          "total": { "type": "number" },
+          "todo": { "type": "number" },
+          "inProgress": { "type": "number" },
+          "done": { "type": "number" },
+          "totalBudget": { "type": "number" }
+        }
+      },
+      "TaskComment": {
+        "type": "object",
+        "required": ["id", "taskId", "author", "body", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "taskId": { "type": "string" },
+          "author": { "type": "string" },
+          "body": { "type": "string" },
+          "createdAt": { "type": "string" }
+        }
+      }
+    }
+  },
+  "x-yaffa-ws": {
+    "tasks:created": {
+      "receive": { "$ref": "#/components/schemas/Task" }
+    },
+    "tasks:updated": {
+      "receive": { "$ref": "#/components/schemas/Task" }
+    },
+    "tasks:deleted": {
+      "receive": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "string" } }
+      }
+    },
+    "tasks:activity": {
+      "receive": {
+        "type": "object",
+        "required": ["id", "message", "at"],
+        "properties": {
+          "id": { "type": "string" },
+          "message": { "type": "string" },
+          "at": { "type": "string" }
+        }
+      }
+    },
+    "ping": {
+      "send": {
+        "type": "object",
+        "required": ["ts"],
+        "properties": { "ts": { "type": "number" } }
+      },
+      "receive": {
+        "type": "object",
+        "required": ["pong", "serverTime"],
+        "properties": {
+          "pong": { "type": "boolean" },
+          "serverTime": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ declare global {
   interface YaffaRouteRegistry {
     routes:
       | "/"
-      | "/showcase"
+      | "/analytics"
       | "/tasks"
       | `/tasks/${string}`;
   }

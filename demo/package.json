@@ -3,10 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "dev": "yaffa dev",
+    "build": "yaffa build",
+    "test": "yaffa test",
+    "test:watch": "vitest",
+    "check": "yaffa check",
+    "typecheck": "tsc --noEmit",
+    "routes": "yaffa routes",
+    "api:sync": "yaffa api:sync ./openapi.json"
   },
   "dependencies": {
     "@leroidespoissons/yaffa": "file:../yaffa"

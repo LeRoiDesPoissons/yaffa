@@ -1,0 +1,98 @@
+<div class="board-layout">
+  <div class="board-main">
+    <div class="board-header">
+      <div>
+        <h1>{{ tr('tasks.title') }}</h1>
+        <p class="subtitle">Real-time entity store, OpenAPI validation &amp; Shadow DOM components</p>
+      </div>
+      <button class="btn btn-primary" type="button" @click="showCreateModal = true">
+        + {{ tr('tasks.new') }}
+      </button>
+    </div>
+
+    <suspense-boundary [resources]="[stats]">
+      <div class="stats-grid" *if="stats.data()">
+        <div class="stat-tile">
+          <span class="stat-label">Total</span>
+          <strong>{{ stats.data()?.total | number }}</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">To Do</span>
+          <strong>{{ stats.data()?.todo | number }}</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">In Progress</span>
+          <strong>{{ stats.data()?.inProgress | number }}</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">Total Budget</span>
+          <strong>{{ stats.data()?.totalBudget | currency:'USD' }}</strong>
+        </div>
+      </div>
+      <div slot="fallback" class="stats-loading">Loading workspace stats...</div>
+      <div slot="error" class="stats-error">Unable to load stats.</div>
+    </suspense-boundary>
+
+    <div class="toolbar">
+      <div class="filter-pills">
+        <button class="btn" [class.btn-primary]="filter() === 'all'" type="button" @click="applyFilter('all')">
+          {{ tr('tasks.all') }} ({{ counts().all }})
+        </button>
+        <button class="btn" [class.btn-primary]="filter() === 'todo'" type="button" @click="applyFilter('todo')">
+          {{ tr('tasks.todo') }} ({{ counts().todo }})
+        </button>
+        <button class="btn" [class.btn-primary]="filter() === 'in-progress'" type="button" @click="applyFilter('in-progress')">
+          {{ tr('tasks.inProgress') }} ({{ counts().inProgress }})
+        </button>
+        <button class="btn" [class.btn-primary]="filter() === 'done'" type="button" @click="applyFilter('done')">
+          {{ tr('tasks.done') }} ({{ counts().done }})
+        </button>
+      </div>
+
+      <div class="search-wrap">
+        <input
+          #searchInput
+          class="input"
+          type="search"
+          [value]="searchDraft"
+          [placeholder]="tr('tasks.search')"
+          @input="onSearchInput($event)"
+        />
+        <button *if="searchDraft" class="btn" type="button" @click="clearSearch">Clear</button>
+      </div>
+    </div>
+
+    <div class="task-list">
+      <task-card
+        *for="task of tasks(); trackBy: task.id"
+        [task]="task"
+        @statusChange="onStatusChange($event.detail)"
+        @remove="onRemoveTask($event.detail)"
+      ></task-card>
+      <div *empty class="empty-state">
+        <p *if="loading()">Loading tasks...</p>
+        <p *else>{{ tr('tasks.empty') }}</p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="board-sidebar">
+    <error-boundary>
+      <ui-card>
+        <span slot="header">Live Activity</span>
+        <div class="activity-list">
+          <div class="activity-item" *for="ev of activity(); trackBy: ev.id">
+            <div class="activity-msg">{{ ev.message }}</div>
+            <div class="activity-time">{{ ev.at | date:'shortTime' }}</div>
+          </div>
+          <p *empty class="muted">Live WebSocket events appear here as tasks change.</p>
+        </div>
+      </ui-card>
+      <div slot="fallback" class="stats-error">Activity feed unavailable.</div>
+    </error-boundary>
+  </aside>
+
+  <modal-dialog [open]="showCreateModal" title="Create New Task" @close="showCreateModal = false">
+    <task-form @submitted="onCreateTask($event.detail)" @cancelled="showCreateModal = false"></task-form>
+  </modal-dialog>
+</div>

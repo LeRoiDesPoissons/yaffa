@@ -1,0 +1,29 @@
+<article class="task-card" use:highlight="accentColor">
+  <div class="card-top">
+    <div class="badges">
+      <span class="priority" [class.high]="task.priority === 'high'" [class.medium]="task.priority === 'medium'">
+        {{ task.priority | priorityBadge }}
+      </span>
+      <span class="status-pill">{{ task.status }}</span>
+    </div>
+    <span class="budget">{{ task.budget | currency:'USD' }}</span>
+  </div>
+
+  <router-link [to]="'/tasks/' + task.id" class="title-link">
+    <h3>{{ task.title }}</h3>
+  </router-link>
+
+  <p class="desc" *if="task.description">{{ task.description }}</p>
+
+  <div class="tags" *if="task.tags.length > 0">
+    <span class="tag" *for="tag of task.tags; trackBy: tag">#{{ tag }}</span>
+  </div>
+
+  <div class="card-footer">
+    <span class="meta">{{ task.assignee }} · {{ task.createdAt | date:'short' }}</span>
+    <div class="card-actions">
+      <button class="btn" type="button" @click="cycleStatus">Advance Status</button>
+      <button class="btn btn-danger" type="button" @click="onRemove">Delete</button>
+    </div>
+  </div>
+</article>

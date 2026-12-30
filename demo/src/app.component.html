@@ -1,17 +1,62 @@
-<div class="layout">
-  <header>
-    <h1>{{ 'app.title' | translate }}</h1>
-    <nav>
-      <router-link to="/">{{ 'nav.tasks' | translate }}</router-link>
-      <router-link to="/tasks/1" prefetch="hover">{{ 'nav.sample' | translate }}</router-link>
-      <router-link to="/showcase" prefetch="hover">{{ 'nav.showcase' | translate }}</router-link>
-      <button type="button" @click="switchLocale(locale === 'en-US' ? 'nl-NL' : 'en-US')" use:tooltip="'Switch language'">
-        {{ locale === 'en-US' ? 'NL' : 'EN' }}
-      </button>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">TF</span>
+      <div>
+        <div class="brand-name">{{ config.appName }}</div>
+        <div class="brand-sub">Yaffa v{{ config.version }}</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <router-link to="/tasks" class="nav-link">{{ tr('nav.tasks') }}</router-link>
+      <router-link to="/analytics" prefetch="hover" class="nav-link">{{ tr('nav.analytics') }}</router-link>
     </nav>
+
+    <div class="actions">
+      <span class="ws-badge" [class.online]="wsStatus() === 'open'">
+        <span class="dot"></span>
+        WS: {{ wsStatus() }}
+      </span>
+
+      <tooltip-overlay text="Switch UI language (EN / FR)">
+        <button class="btn" type="button" @click="toggleLocale">
+          {{ locale | uppercase }}
+        </button>
+      </tooltip-overlay>
+
+      <div *if="user()" class="user-menu">
+        <span class="user-name">{{ user()?.name }}</span>
+        <span class="pill">{{ user()?.role }}</span>
+        <button class="btn" type="button" @click="signOut">{{ tr('nav.signOut') }}</button>
+      </div>
+      <button *else class="btn btn-primary" type="button" @click="openLogin">
+        {{ tr('nav.signIn') }}
+      </button>
+    </div>
   </header>
 
-  <main>
+  <main class="content">
     <router-outlet></router-outlet>
   </main>
+
+  <modal-dialog [open]="showAuthModal" title="Sign in to TaskFlow" @close="showAuthModal = false">
+    <form class="login-form" @submit="submitLogin($event)">
+      <label class="field">
+        <span>Display Name</span>
+        <input class="input" type="text" [(value)]="loginName" placeholder="Your name" />
+      </label>
+      <label class="field">
+        <span>Role</span>
+        <select class="input" [(value)]="loginRole">
+          <option value="admin">Admin (full analytics access)</option>
+          <option value="member">Member</option>
+        </select>
+      </label>
+      <div class="modal-actions">
+        <button class="btn" type="button" @click="showAuthModal = false">Cancel</button>
+        <button class="btn btn-primary" type="submit">Continue</button>
+      </div>
+    </form>
+  </modal-dialog>
 </div>

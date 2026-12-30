@@ -1,0 +1,51 @@
+<form class="task-form" @submit="onSubmit($event)">
+  <label class="field">
+    <span>Title *</span>
+    <input class="input" type="text" [formControl]="form.controls.title" placeholder="e.g. Ship WebSocket heartbeats" />
+    <small class="error" *if="(form.submitted || form.controls.title.touched) && form.controls.title.invalid">
+      Title must be at least 3 characters.
+    </small>
+  </label>
+
+  <label class="field">
+    <span>Description</span>
+    <textarea class="input" rows="2" [formControl]="form.controls.description" placeholder="Optional details..."></textarea>
+  </label>
+
+  <div class="row">
+    <label class="field">
+      <span>Priority</span>
+      <select class="input" [formControl]="form.controls.priority">
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span>Budget (USD)</span>
+      <input class="input" type="number" [formControl]="form.controls.budget" />
+    </label>
+  </div>
+
+  <label class="field">
+    <span>Assignee</span>
+    <input class="input" type="text" [formControl]="form.controls.assignee" />
+  </label>
+
+  <div class="tags-section">
+    <div class="tags-head">
+      <span>Tags ({{ form.controls.tags.length }})</span>
+      <button class="btn" type="button" @click="addTag">+ Add Tag</button>
+    </div>
+    <div class="tag-row" *for="tagCtrl of form.controls.tags.controls; index as i; trackBy: i">
+      <input class="input" type="text" [formControl]="tagCtrl" placeholder="tag name" />
+      <button class="btn btn-danger" type="button" @click="removeTag(i)" *if="form.controls.tags.length > 1">×</button>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn" type="button" @click="onCancel">Cancel</button>
+    <button class="btn btn-primary" type="submit">Create Task</button>
+  </div>
+</form>

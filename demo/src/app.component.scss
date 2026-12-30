@@ -1,19 +1,114 @@
-.layout {
-  max-width: 600px;
-  margin: 2rem auto;
-  font-family: system-ui, sans-serif;
-
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid #e5e7eb;
-    padding-bottom: 1rem;
-    margin-bottom: 1.5rem;
-
-    nav {
-      display: flex;
-      gap: 1rem;
-    }
-  }
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.5rem;
+  background: var(--surface, #1e293b);
+  border-bottom: 1px solid var(--border, #334155);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.logo {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.55rem;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  color: #0f172a;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  font-size: 0.9rem;
+}
+.brand-name {
+  font-weight: 700;
+  font-size: 1rem;
+}
+.brand-sub {
+  font-size: 0.72rem;
+  color: var(--muted, #94a3b8);
+}
+.nav {
+  display: flex;
+  gap: 0.5rem;
+}
+.nav-link {
+  color: var(--muted, #94a3b8);
+  text-decoration: none;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.ws-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--muted, #94a3b8);
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border, #334155);
+}
+.ws-badge .dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--warn, #fbbf24);
+}
+.ws-badge.online {
+  color: var(--success, #34d399);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.ws-badge.online .dot {
+  background: var(--success, #34d399);
+}
+.user-menu {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.user-name {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 300px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
