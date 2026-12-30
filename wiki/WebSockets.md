@@ -106,3 +106,17 @@ export class ChatService {
 ### Offline Queue Cap (`maxQueueSize`)
 
 Pass `maxQueueSize` (defaults to `100`) to `WebSocketModule.forRoot()` or `ws.connect()` to bound the outbound queue while disconnected (oldest frames are dropped once the cap is reached).
+
+
+### Signal-Backed Streams (`toSignal()`)
+
+Bridge any WebSocket event (or any subscribable/Observable) directly into a reactive `Ref` signal with automatic component unmount cleanup:
+
+```ts
+messages = this.chatWs.toSignal(this, 'message', {
+  initialValue: [] as ChatMessage[],
+  accumulate: (all, msg) => [...all, msg],
+});
+```
+
+Then render `{{ messages().length }}` or `<li *for="msg of messages()">{{ msg.text }}</li>` directly in your template.

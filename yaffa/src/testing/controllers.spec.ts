@@ -116,4 +116,32 @@ describe('HttpTestingController, WsTestingController, XSRF, 401 refresh, WS RPC 
     expect(await p).toEqual({ ok: true });
     httpCtrl.verify();
   });
+
+  it('bridges WebSocket streams into reactive signals with toSignal() and auto-cleans up on unmount', () => {
+    const wsCtrl = new WsTestingController();
+    const ws = new WebSocketClient();
+    ws.connect('wss://test.local/ws', { WebSocketImpl: wsCtrl.WebSocketImpl });
+    wsCtrl.open();
+
+    const cleanups: Array<() => void> = [];
+    const fakeComp = { __registerCleanup: (fn: () => void) => cleanups.push(fn) };
+
+    const chatWs = ws.scope('chat:');
+    const messages = chatWs.toSignal(fakeComp, 'message', {
+      initialValue: [] as string[],
+      accumulate: (all, msg: unknown) => [...all, String(msg)],
+    });
+
+    expect(messages()).toEqual([]);
+    wsCtrl.emitServer('chat:message', 'hello');
+    wsCtrl.emitServer('chat:message', 'world');
+    expect(messages()).toEqual(['hello', 'world']);
+
+    // Simulate component unmount -> unsubscribes automatically
+    cleanups.forEach(fn => fn());
+    wsCtrl.emitServer('chat:message', 'ignored');
+    expect(messages()).toEqual(['hello', 'world']);
+
+    ws.disconnect();
+  });
 });

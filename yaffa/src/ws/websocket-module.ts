@@ -1,4 +1,5 @@
-import { Injector, InjectionToken } from '../core/di';
+import { Injector, InjectionToken, toSignal } from '../core';
+import type { Ref, ToSignalOptions } from '../core';
 import { Module } from '../core/module/decorators';
 import type { ModuleWithProviders } from '../core/module/types';
 import type { OpenApiSchemaSource } from '../http/http-module';
@@ -121,6 +122,21 @@ export class ScopedWebSocketClient<Prefix extends string = string> {
       });
       handler(ctx.payload as never);
     });
+  }
+
+  /**
+   * Bridges a scoped inbound WebSocket event into a reactive `Ref` signal with automatic
+   * component unmount cleanup.
+   */
+  public toSignal<
+    E extends ScopedWsEvent<Prefix>,
+    R = WsReceivePayload<`${Prefix}${E}` & RegisteredWsEvent>
+  >(
+    component: object | null | undefined,
+    event: E,
+    options: ToSignalOptions<WsReceivePayload<`${Prefix}${E}` & RegisteredWsEvent>, R>
+  ): Ref<R> {
+    return toSignal(component, cb => this.on(event, cb), options);
   }
 
   /** Creates a deeper channel-scoped client under this prefix, inheriting this client's middlewares. */

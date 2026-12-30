@@ -1,4 +1,5 @@
-import { Injectable, ref } from '../core';
+import { Injectable, ref, toSignal } from '../core';
+import type { Ref, ToSignalOptions } from '../core';
 import { recordDevToolsRequest } from '../core/devtools/history';
 import { ScopedWebSocketClient } from './websocket-module';
 import type {
@@ -184,6 +185,18 @@ export class WebSocketClient {
    */
   public scope<Prefix extends string>(channelPrefix: Prefix): ScopedWebSocketClient<Prefix> {
     return new ScopedWebSocketClient(this, channelPrefix);
+  }
+
+  /**
+   * Bridges an inbound WebSocket event into a reactive `Ref` signal with automatic
+   * component unmount cleanup.
+   */
+  public toSignal<E extends RegisteredWsEvent, R = WsReceivePayload<E>>(
+    component: object | null | undefined,
+    event: E,
+    options: ToSignalOptions<WsReceivePayload<E>, R>
+  ): Ref<R> {
+    return toSignal(component, cb => this.on(event, cb), options);
   }
 
   /** Subscribes to raw inbound message frames; returns an unsubscribe function. */
