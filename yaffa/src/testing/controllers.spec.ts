@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { clearDevToolsHistory, getDevToolsRequests } from '../core/devtools/history';
 import { HttpClient, isJwtExpired, jwtAuth, refreshAuthInterceptor, xsrfMiddleware } from '../http';
+import { createAction, Store } from '../store';
 import { WebSocketClient } from '../ws';
 import { HttpTestingController } from './http-testing-controller';
 import { WsTestingController } from './ws-testing-controller';
@@ -142,6 +143,49 @@ describe('HttpTestingController, WsTestingController, XSRF, 401 refresh, WS RPC 
     wsCtrl.emitServer('chat:message', 'ignored');
     expect(messages()).toEqual(['hello', 'world']);
 
+    ws.disconnect();
+  });
+
+  it('batches high-frequency WebSocket messages into Store via bindStore({ batchMs, batchMode })', async () => {
+    const wsCtrl = new WsTestingController();
+    const ws = new WebSocketClient();
+    ws.connect('wss://test.local/ws', { WebSocketImpl: wsCtrl.WebSocketImpl });
+    wsCtrl.open();
+
+    const AddBatchAction = createAction<string[]>('chat/addBatch');
+    type S = { messages: string[]; dispatches: number };
+    const store = new Store<S, ReturnType<typeof AddBatchAction>>(
+      (state, action) => {
+        if (AddBatchAction.match(action)) {
+          return {
+            messages: [...state.messages, ...action.payload],
+            dispatches: state.dispatches + 1,
+          };
+        }
+        return state;
+      },
+      { messages: [], dispatches: 0 }
+    );
+
+    const chatWs = ws.scope('chat:');
+    const unbind = chatWs.bindStore(
+      store,
+      { message: AddBatchAction },
+      { batchMs: 25, batchMode: 'array', maxBatchSize: 50 }
+    );
+
+    // Burst 5 messages rapidly
+    for (let i = 1; i <= 5; i++) {
+      wsCtrl.emitServer('chat:message', `msg-${i}`);
+    }
+    // Not flushed yet
+    expect(store.getState().dispatches).toBe(0);
+
+    await new Promise(r => setTimeout(r, 40));
+    expect(store.getState().dispatches).toBe(1);
+    expect(store.getState().messages).toEqual(['msg-1', 'msg-2', 'msg-3', 'msg-4', 'msg-5']);
+
+    unbind();
     ws.disconnect();
   });
 });

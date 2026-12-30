@@ -120,3 +120,22 @@ messages = this.chatWs.toSignal(this, 'message', {
 ```
 
 Then render `{{ messages().length }}` or `<li *for="msg of messages()">{{ msg.text }}</li>` directly in your template.
+
+
+### Binding Directly to a Store with Batching (`bindStore()`)
+
+Bridge inbound WebSocket events directly into a `Store` with optional time-window batching (`batchMs`) so high-frequency streams (e.g. busy chat rooms) don't flood the store or re-render components on every frame:
+
+```ts
+const AddMessagesBatch = createAction<ChatMessage[]>('chat/addBatch');
+
+chatWs.bindStore(
+  this,
+  { message: AddMessagesBatch },
+  {
+    batchMs: 50,        // buffer for 50ms
+    maxBatchSize: 100,  // flush early if 100 messages arrive
+    batchMode: 'array', // 'array' passes ChatMessage[] in 1 dispatch; 'single' (default) dispatches each inside one batch() tick
+  }
+);
+```

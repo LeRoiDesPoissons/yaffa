@@ -3,7 +3,7 @@ export { WebSocketModule, WS_MODULE_CONFIG, ScopedWebSocketClient } from './webs
 export type { WebSocketModuleConfig, WebSocketFeatureConfig, ScopedWsEvent } from './websocket-module';
 export { pipeWsMiddlewares, wsQueryTokenAuth, wsBearerAuth, wsApiKeyAuth } from './middleware';
 export type { WsMiddleware, WsMessageContext } from './middleware';
-export type { WsValidatorHook } from './websocket-client';
+export type { WsValidatorHook, WsBindStoreOptions, StoreDispatchLike } from './websocket-client';
 export type {
   WebSocketStatus,
   WebSocketConnectOptions,

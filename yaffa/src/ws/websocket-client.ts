@@ -1,4 +1,4 @@
-import { Injectable, ref, toSignal } from '../core';
+import { batch, Injectable, ref, toSignal } from '../core';
 import type { Ref, ToSignalOptions } from '../core';
 import { recordDevToolsRequest } from '../core/devtools/history';
 import { ScopedWebSocketClient } from './websocket-module';
@@ -16,6 +16,27 @@ import type {
 const WS_OPEN = 1;
 
 export type WsValidatorHook = (direction: 'send' | 'receive', event: string, payload: unknown) => void;
+
+export interface WsBindStoreOptions {
+  /**
+   * Optional batching window in milliseconds (e.g. `50`).
+   * Buffers incoming messages during the window to prevent flooding the store and UI
+   * during high-throughput sessions (such as busy chat rooms).
+   */
+  batchMs?: number;
+  /** Flush the batch early if this many messages accumulate (defaults to `100`). */
+  maxBatchSize?: number;
+  /**
+   * How buffered messages are dispatched when `batchMs` is set:
+   * - `'single'` (default): dispatches each action inside a single `batch()` tick so components re-render once.
+   * - `'array'`: invokes each event's action creator once with the array of buffered payloads (`payload[]`).
+   */
+  batchMode?: 'single' | 'array';
+}
+
+export interface StoreDispatchLike {
+  dispatch(action: any): unknown;
+}
 
 /**
  * Injectable WebSocket client (`@leroidespoissons/yaffa/ws`) with reactive connection status,
@@ -197,6 +218,84 @@ export class WebSocketClient {
     options: ToSignalOptions<WsReceivePayload<E>, R>
   ): Ref<R> {
     return toSignal(component, cb => this.on(event, cb), options);
+  }
+
+  /**
+   * Bridges inbound WebSocket events directly into a Yaffa `Store` via an event-to-action map.
+   * Supports optional time-window batching (`batchMs`) to prevent UI flooding during intense streams.
+   * Returns an unsubscribe function that detaches all listeners and cancels any pending batch timer.
+   */
+  public bindStore(
+    store: StoreDispatchLike,
+    eventMap: Record<string, (payload: any) => any>,
+    options: WsBindStoreOptions = {}
+  ): () => void {
+    const batchMs = options.batchMs ?? 0;
+    const maxBatchSize = options.maxBatchSize ?? 100;
+    const batchMode = options.batchMode ?? 'single';
+
+    const unsubs: Array<() => void> = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const buffer = new Map<string, unknown[]>();
+    let bufferedCount = 0;
+
+    const flush = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (bufferedCount === 0) return;
+      const entries = Array.from(buffer.entries());
+      buffer.clear();
+      bufferedCount = 0;
+
+      batch(() => {
+        for (const [event, payloads] of entries) {
+          const actionCreator = eventMap[event];
+          if (!actionCreator) continue;
+          if (batchMode === 'array') {
+            store.dispatch(actionCreator(payloads));
+          } else {
+            for (const p of payloads) {
+              store.dispatch(actionCreator(p));
+            }
+          }
+        }
+      });
+    };
+
+    for (const [event, actionCreator] of Object.entries(eventMap)) {
+      const unsub = this.on(event as RegisteredWsEvent, payload => {
+        if (batchMs <= 0) {
+          store.dispatch(actionCreator(payload));
+          return;
+        }
+        let list = buffer.get(event);
+        if (!list) {
+          list = [];
+          buffer.set(event, list);
+        }
+        list.push(payload);
+        bufferedCount++;
+
+        if (bufferedCount >= maxBatchSize) {
+          flush();
+        } else if (timer === null) {
+          timer = setTimeout(flush, batchMs);
+        }
+      });
+      unsubs.push(unsub);
+    }
+
+    return () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      buffer.clear();
+      bufferedCount = 0;
+      unsubs.forEach(fn => fn());
+    };
   }
 
   /** Subscribes to raw inbound message frames; returns an unsubscribe function. */

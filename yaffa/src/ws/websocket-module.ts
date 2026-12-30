@@ -15,7 +15,7 @@ import type {
   WsReceivePayload,
   WsSendPayload,
 } from './types';
-import { WebSocketClient } from './websocket-client';
+import { WebSocketClient, type StoreDispatchLike, type WsBindStoreOptions } from './websocket-client';
 
 /**
  * Extracts only the sub-event names under `Prefix` when `YaffaWsRegistry` is populated,
@@ -137,6 +137,24 @@ export class ScopedWebSocketClient<Prefix extends string = string> {
     options: ToSignalOptions<WsReceivePayload<`${Prefix}${E}` & RegisteredWsEvent>, R>
   ): Ref<R> {
     return toSignal(component, cb => this.on(event, cb), options);
+  }
+
+  /**
+   * Bridges scoped inbound WebSocket events directly into a Yaffa `Store` with optional batching (`batchMs`).
+   * Automatically prefixes each key in `eventMap` with `this.channelPrefix`.
+   */
+  public bindStore(
+    store: StoreDispatchLike,
+    eventMap: Partial<Record<ScopedWsEvent<Prefix>, (payload: any) => any>>,
+    options: WsBindStoreOptions = {}
+  ): () => void {
+    const prefixed: Record<string, (payload: any) => any> = {};
+    for (const [event, creator] of Object.entries(eventMap)) {
+      if (creator) {
+        prefixed[`${this.channelPrefix}${event}`] = creator;
+      }
+    }
+    return this.parent.bindStore(store, prefixed, options);
   }
 
   /** Creates a deeper channel-scoped client under this prefix, inheriting this client's middlewares. */
