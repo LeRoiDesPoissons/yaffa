@@ -115,3 +115,29 @@ export class TasksStore extends Store<TasksState, TasksAction> {
   }
 }
 ```
+
+
+## Direct Signal Selectors (`store.select('key')`) & Typed Actions (`createAction`)
+
+Bind component properties directly to store slices as reactive signals and dispatch predefined typed action creators:
+
+```ts
+import { createAction } from '@leroidespoissons/yaffa/store';
+
+export const SetFilterAction = createAction<'all' | 'done'>('tasks/setFilter');
+export const ResetTasksAction = createAction('tasks/reset');
+
+// In your component:
+@Component({ selector: 'task-list', templateUrl: './task-list.component.html' })
+export class TaskListComponent {
+  items = this.store.select('items');
+  filter = this.store.select('filter');
+  doneCount = this.store.select(s => s.items.filter(t => t.done).length);
+
+  constructor(private store: TasksStore) {}
+
+  setFilter(f: 'all' | 'done') {
+    this.store.dispatch(SetFilterAction(f));
+  }
+}
+```

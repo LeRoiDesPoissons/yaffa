@@ -1,5 +1,7 @@
 import { Action, ConnectableComponent, Dispatch, Listener, Reducer, Middleware, EffectAction, NextDispatch } from "./types";
 import { recordDevToolsEvent } from "../core/devtools/history";
+import { ref } from "../core/reactivity";
+import type { ReadonlyRef } from "../core/reactivity";
 
 const elementCleanups = new WeakMap<object, Set<() => void>>();
 
@@ -151,18 +153,50 @@ export class Store<S, A extends Action = Action> {
     return this.dispatchFn(action) as R;
   }
 
-  /** Subscribes to a derived state slice and invokes `callback` whenever the selected reference changes. */
-  public select<T>(selector: (state: S) => T, callback: (slice: T) => void): () => void {
-    let currentSlice = selector(this.state);
-    callback(currentSlice);
+  /**
+   * Selects a top-level state property as a reactive read-only signal (`items = this.store.select('items')`).
+   */
+  public select<K extends keyof S>(key: K): ReadonlyRef<S[K]>;
+  /**
+   * Selects a derived state slice as a reactive read-only signal (`done = this.store.select(s => s.items.filter(...))`).
+   */
+  public select<T>(selector: (state: S) => T): ReadonlyRef<T>;
+  /**
+   * Subscribes to a derived state slice and invokes `callback` whenever the selected reference changes.
+   */
+  public select<T>(selector: (state: S) => T, callback: (slice: T) => void): () => void;
+  public select<T>(
+    keyOrSelector: keyof S | ((state: S) => T),
+    callback?: (slice: T) => void
+  ): ReadonlyRef<T> | (() => void) {
+    const selector: (state: S) => T =
+      typeof keyOrSelector === 'function'
+        ? keyOrSelector
+        : (state: S) => state[keyOrSelector] as unknown as T;
 
-    return this.subscribe(nextState => {
+    if (callback) {
+      let currentSlice = selector(this.state);
+      callback(currentSlice);
+
+      return this.subscribe(nextState => {
+        const nextSlice = selector(nextState);
+        if (!Object.is(nextSlice, currentSlice)) {
+          currentSlice = nextSlice;
+          callback(nextSlice);
+        }
+      });
+    }
+
+    let current = selector(this.state);
+    const sliceRef = ref<T>(current);
+    this.subscribe(nextState => {
       const nextSlice = selector(nextState);
-      if (!Object.is(nextSlice, currentSlice)) {
-        currentSlice = nextSlice;
-        callback(nextSlice);
+      if (!Object.is(nextSlice, current)) {
+        current = nextSlice;
+        sliceRef.set(nextSlice);
       }
     });
+    return sliceRef;
   }
 
   /** Subscribes a listener invoked on every state transition; returns an unsubscribe function. */

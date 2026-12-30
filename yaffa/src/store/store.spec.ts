@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Store } from './store';
+import { createAction } from './helpers/create-action';
 import { createEffectAction } from './helpers/create-effect-action';
 import { effectActionMiddleware } from './middleware/effect-action-middleware';
 
@@ -145,5 +146,35 @@ describe('Store audit regression tests', () => {
     expect(alwaysCalls).toBe(3);
     expect(timedCalls).toBe(2);
     el3.remove();
+  });
+
+  it('supports store.select(key) reactive signals and typed createAction() creators', () => {
+    const SetFilterAction = createAction<'all' | 'done'>('tasks/setFilter');
+    const ResetAction = createAction('tasks/reset');
+
+    type S = { filter: 'all' | 'done'; items: string[] };
+    type A = ReturnType<typeof SetFilterAction> | ReturnType<typeof ResetAction>;
+
+    const store = new Store<S, A>(
+      (state, action) => {
+        if (SetFilterAction.match(action)) return { ...state, filter: action.payload };
+        if (ResetAction.match(action)) return { filter: 'all', items: [] };
+        return state;
+      },
+      { filter: 'all', items: ['a', 'b'] }
+    );
+
+    const filter = store.select('filter');
+    const count = store.select(s => s.items.length);
+
+    expect(filter()).toBe('all');
+    expect(count()).toBe(2);
+
+    store.dispatch(SetFilterAction('done'));
+    expect(filter()).toBe('done');
+
+    store.dispatch(ResetAction());
+    expect(filter()).toBe('all');
+    expect(count()).toBe(0);
   });
 });
