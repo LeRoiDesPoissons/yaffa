@@ -37,3 +37,5 @@
 
 ## Internationalization
 - [ ] **i18n Pluralization & Lazy Locale Loading**: Support locale-aware pluralization via `Intl.PluralRules` and on-demand async loading of locale translation bundles.
+- [ ] **JSON/XML translation files**: allow use of .json and .xml translation files with validation, can be defined per module so we don't have unnecessary translation baked in the client bundles.
+- [] **Allow baked in translations**: If a developer does not wish to support live translations switching we want to offer a static bundle with translations baked in the components. Meaning a language switch does need to reload the full application.
