@@ -31,6 +31,7 @@ interface ComponentInternal extends BaseComponent {
 
 function isNonReactiveObject(val: object): boolean {
   if (IS_REACTIVE_PROXY in val) return true;
+  if (Object.isFrozen(val)) return true;
   if (
     val instanceof Emitter ||
     val instanceof Node ||
