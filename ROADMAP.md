@@ -18,3 +18,22 @@
 
 ## Reactivity & Streams
 - [ ] **Built-in Observables & `| async` Pipe**: Lightweight, zero-dependency `Observable<T>` / `Subject<T>` / `BehaviorSubject<T>` with composable `.pipe()` operators (`map`, `filter`, `scan`, `debounceTime`, `distinctUntilChanged`, `tap`, `take`, `startWith`), RxJS interop, and a template `| async` pipe with automatic unmount cleanup.
+
+## Security & Compiler
+- [ ] **`DomSanitizer` / Safe DOM Sinks**: Built-in sanitizer service and runtime guards for dangerous template sinks (`[innerHTML]`, `[outerHTML]`, `[srcdoc]`, `[href]`, and `javascript:` URLs) with explicit bypass helpers for trusted content.
+- [ ] **Full `.ts`/`.html` Template Source Maps**: Emit accurate source maps from `YaffaPlugin` mapping compiled template/render code back to original `.ts` and `.html` locations for debugging and stack traces.
+
+## Tooling & LSP
+- [ ] **LSP Refactoring & VS Code TextMate Grammar**: Add rename symbol, find references, and code actions / quick-fixes to `yaffa-lsp`, plus a dedicated TextMate grammar in `vscode-yaffa` for full syntax highlighting of Yaffa template expressions and directives.
+
+## Core Runtime, DI & Components
+- [ ] **DI `multi: true` Providers & `@Optional()` Injection**: Support multi-provider token arrays (`multi: true`) and an `@Optional()` parameter/property decorator returning `undefined` instead of throwing when a dependency is not registered.
+- [ ] **Generic `<portal>` Primitive**: Render child template content into an arbitrary target DOM node (e.g., `document.body` or a CSS selector) while preserving component reactivity, DI context, and unmount cleanup.
+
+## Forms, Router & Real-Time
+- [ ] **Forms Cross-Field Validators & `disabled` State**: Add group/form-level cross-field validation (e.g., password confirmation, date ranges) and first-class `disabled` control state propagation in reactive and template forms.
+- [ ] **Router Hash Mode & Scroll Restoration**: Support hash-based routing (`#/...`) for static hosts without server rewrites, and restore per-history-entry scroll positions on back/forward navigation.
+- [ ] **WebSocket Binary Frames & Heartbeat Pong-Timeout**: Add first-class `ArrayBuffer`/`Blob` binary frame handling and pong-timeout zombie-connection detection with automatic reconnect in `yaffa/ws`.
+
+## Internationalization
+- [ ] **i18n Pluralization & Lazy Locale Loading**: Support locale-aware pluralization via `Intl.PluralRules` and on-demand async loading of locale translation bundles.
