@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Store } from './store';
+import { shallowEqual, Store } from './store';
 import { createAction } from './helpers/create-action';
 import { createEffectAction } from './helpers/create-effect-action';
 import { effectActionMiddleware } from './middleware/effect-action-middleware';
@@ -207,5 +207,46 @@ describe('Store audit regression tests', () => {
     expect(chatStore.getState().messages).toEqual([]);
 
     unwatch();
+  });
+
+  it('prevents redundant signal updates on multi-property slices when using shallowEqual', async () => {
+    const { effect } = await import('../core/reactivity');
+    const SetTheme = createAction<string, 'ui/theme'>('ui/theme');
+    const SetName = createAction<string, 'user/name'>('user/name');
+
+    type S = { user: { name: string; role: string }; theme: string };
+    type A = ReturnType<typeof SetTheme> | ReturnType<typeof SetName>;
+
+    const store = new Store<S, A>(
+      (state, action) => {
+        if (SetTheme.match(action)) return { ...state, theme: action.payload };
+        if (SetName.match(action)) return { ...state, user: { ...state.user, name: action.payload } };
+        return state;
+      },
+      { user: { name: 'Ada', role: 'admin' }, theme: 'dark' }
+    );
+
+    const userSlice = store.select(
+      s => ({ name: s.user.name, role: s.user.role }),
+      { equal: shallowEqual }
+    );
+
+    let runs = 0;
+    const stop = effect(() => {
+      userSlice();
+      runs++;
+    });
+    expect(runs).toBe(1);
+
+    // Unrelated state change -> shallowEqual sees same { name, role } -> no re-run!
+    store.dispatch(SetTheme('light'));
+    expect(runs).toBe(1);
+
+    // Selected field changes -> triggers update!
+    store.dispatch(SetName('Grace'));
+    expect(runs).toBe(2);
+    expect(userSlice()).toEqual({ name: 'Grace', role: 'admin' });
+
+    stop();
   });
 });

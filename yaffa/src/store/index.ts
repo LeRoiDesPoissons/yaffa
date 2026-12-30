@@ -1,5 +1,5 @@
-export { Store } from './store';
-export type { AutoTaskTrigger, AutoTaskOptions } from './store';
+export { Store, shallowEqual } from './store';
+export type { AutoTaskTrigger, AutoTaskOptions, SelectOptions } from './store';
 export { createStore, createEffectAction, createAction } from './helpers';
 export type {
   PayloadAction,

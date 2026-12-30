@@ -162,3 +162,31 @@ export class ChatStore extends Store<ChatState, ChatAction> {
   }
 }
 ```
+
+
+## Selecting Multi-Property Slices (`shallowEqual` & `{ equal }`)
+
+When a store holds large nested objects and a component only needs a few fields, you can pick them into a slice and pass `{ equal: shallowEqual }`:
+
+```ts
+import { Component } from '@leroidespoissons/yaffa/core';
+import { shallowEqual } from '@leroidespoissons/yaffa/store';
+
+@Component({ selector: 'user-badge', templateUrl: './user-badge.component.html' })
+export class UserBadgeComponent {
+  // Only updates when `user.name` or `user.role` actually changes —
+  // unrelated store updates (like `theme` or `notifications`) are ignored.
+  userSummary = this.store.select(
+    s => ({ name: s.user.name, role: s.user.role }),
+    { equal: shallowEqual }
+  );
+
+  constructor(private store: AppStore) {}
+}
+```
+
+### Best Practices (Avoid Abusing `shallowEqual`)
+- **Prefer direct key or single-field selectors first**: `this.store.select('items')` or `this.store.select(s => s.user.name)` uses `Object.is()` directly with zero allocation overhead — you do **not** need `shallowEqual` for primitives or single object references.
+- **Keep slices flat and small**: `shallowEqual` compares only top-level keys (`Object.is(a[k], b[k])`). Do **not** return freshly constructed nested objects or `.map()`/`.filter()` arrays inside a `shallowEqual` slice (a new inner array reference will always fail shallow equality and defeat the optimization).
+- **Avoid heavy computation inside selectors**: Selectors run on every store dispatch to check for changes. For expensive derived values, select the raw inputs and compute with `derived(() => ...)`.
+- **Don't select the entire store state**: Selecting `s => ({ ...s })` with `shallowEqual` defeats fine-grained updates and re-renders the component on any unrelated top-level change.

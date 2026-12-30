@@ -5,6 +5,46 @@ import type { ReadonlyRef } from "../core/reactivity";
 
 const elementCleanups = new WeakMap<object, Set<() => void>>();
 
+export interface SelectOptions<T> {
+  /**
+   * Custom equality comparator used to determine whether a selected slice actually changed
+   * (defaults to `Object.is`). Pass `shallowEqual` when returning a new object/array slice
+   * picked from multiple store fields.
+   */
+  equal?: (a: T, b: T) => boolean;
+}
+
+/**
+ * Shallow-equality comparator for plain objects and arrays.
+ * Use with `store.select(s => ({ a: s.a, b: s.b }), { equal: shallowEqual })` so derived
+ * object slices only emit updates when one of their top-level fields actually changes.
+ */
+export function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) {
+    return false;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!Object.is(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  const keysA = Object.keys(a as Record<string, unknown>);
+  const keysB = Object.keys(b as Record<string, unknown>);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (
+      !Object.prototype.hasOwnProperty.call(b, key) ||
+      !Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export type AutoTaskTrigger<S> =
   | 'firstMountOnly'
   | 'always'
@@ -156,42 +196,43 @@ export class Store<S, A extends Action = Action> {
   /**
    * Selects a top-level state property as a reactive read-only signal (`items = this.store.select('items')`).
    */
-  public select<K extends keyof S>(key: K): ReadonlyRef<S[K]>;
+  public select<K extends keyof S>(key: K, options?: SelectOptions<S[K]>): ReadonlyRef<S[K]>;
   /**
-   * Selects a derived state slice as a reactive read-only signal (`done = this.store.select(s => s.items.filter(...))`).
+   * Selects a derived state slice as a reactive read-only signal (`user = this.store.select(s => ({ name: s.user.name }), { equal: shallowEqual })`).
    */
-  public select<T>(selector: (state: S) => T): ReadonlyRef<T>;
+  public select<T>(selector: (state: S) => T, options?: SelectOptions<T>): ReadonlyRef<T>;
   /**
    * Subscribes to a derived state slice and invokes `callback` whenever the selected reference changes.
    */
   public select<T>(selector: (state: S) => T, callback: (slice: T) => void): () => void;
   public select<T>(
     keyOrSelector: keyof S | ((state: S) => T),
-    callback?: (slice: T) => void
+    callbackOrOptions?: ((slice: T) => void) | SelectOptions<T>
   ): ReadonlyRef<T> | (() => void) {
     const selector: (state: S) => T =
       typeof keyOrSelector === 'function'
         ? keyOrSelector
         : (state: S) => state[keyOrSelector] as unknown as T;
 
-    if (callback) {
+    if (typeof callbackOrOptions === 'function') {
       let currentSlice = selector(this.state);
-      callback(currentSlice);
+      callbackOrOptions(currentSlice);
 
       return this.subscribe(nextState => {
         const nextSlice = selector(nextState);
         if (!Object.is(nextSlice, currentSlice)) {
           currentSlice = nextSlice;
-          callback(nextSlice);
+          callbackOrOptions(nextSlice);
         }
       });
     }
 
+    const equal = callbackOrOptions?.equal ?? Object.is;
     let current = selector(this.state);
     const sliceRef = ref<T>(current);
     this.subscribe(nextState => {
       const nextSlice = selector(nextState);
-      if (!Object.is(nextSlice, current)) {
+      if (!equal(nextSlice, current)) {
         current = nextSlice;
         sliceRef.set(nextSlice);
       }
