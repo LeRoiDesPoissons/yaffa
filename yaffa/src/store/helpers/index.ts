@@ -6,6 +6,11 @@ export type {
   ActionCreatorWithPayload,
   ActionCreatorWithoutPayload,
 } from './create-action';
+export { createReducer, combineReducers } from './create-reducer';
+export type { OnHandler } from './create-reducer';
+export { createEntityAdapter } from './create-entity-adapter';
+export type { EntityState, EntityAdapterOptions } from './create-entity-adapter';
+export { createSelector } from './create-selector';
 export { attachStoreLocalSync } from './local-sync';
 export type {
   StoreStorageAdapter,

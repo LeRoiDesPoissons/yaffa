@@ -232,3 +232,45 @@ export class AuthStore extends Store<AuthState, AuthAction> {
   }
 }
 ```
+
+
+## `createReducer`, `combineReducers`, `createEntityAdapter`, `createSelector` & `store.reset()`
+
+```ts
+import {
+  Store,
+  createAction,
+  createReducer,
+  combineReducers,
+  createEntityAdapter,
+  createSelector,
+} from '@leroidespoissons/yaffa/store';
+
+const tasksAdapter = createEntityAdapter<Task>({
+  sortComparer: (a, b) => a.title.localeCompare(b.title),
+});
+
+const AddTask = createAction<Task, 'tasks/add'>('tasks/add');
+const SetQuery = createAction<string, 'ui/query'>('ui/query');
+
+const tasksReducer = createReducer(tasksAdapter.getInitialState(), on => {
+  on(AddTask, (state, action) => tasksAdapter.addOne(state, action.payload));
+});
+
+const uiReducer = createReducer({ query: '' }, on => {
+  on(SetQuery, (state, action) => ({ ...state, query: action.payload }));
+});
+
+const rootReducer = combineReducers({ tasks: tasksReducer, ui: uiReducer });
+
+// Memoized derived selector (only recomputes when inputs change)
+const taskSelectors = tasksAdapter.getSelectors((s: RootState) => s.tasks);
+const selectFiltered = createSelector(
+  taskSelectors.selectAll,
+  (s: RootState) => s.ui.query,
+  (all, query) => all.filter(t => t.title.includes(query))
+);
+
+// Restore initialState cleanly (e.g. on logout)
+store.reset();
+```

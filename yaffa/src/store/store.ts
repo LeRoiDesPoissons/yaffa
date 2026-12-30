@@ -86,6 +86,7 @@ interface RegisteredAutoTask<S, A extends Action> {
  */
 export class Store<S, A extends Action = Action> {
   private state: S;
+  private readonly initialState: S;
   private listeners = new Set<Listener<S>>();
   private isDispatching = false;
   private isNotifying = false;
@@ -104,7 +105,8 @@ export class Store<S, A extends Action = Action> {
     initialState: S,
     middlewares: Middleware<S, A>[] = []
   ) {
-    this.state = isProductionEnvironment() ? initialState : deepFreeze(initialState);
+    this.initialState = isProductionEnvironment() ? initialState : deepFreeze(initialState);
+    this.state = this.initialState;
 
     const baseDispatch: NextDispatch = (action: unknown) => {
       if (typeof action === 'function') {
@@ -163,6 +165,23 @@ export class Store<S, A extends Action = Action> {
   /** Returns the current state snapshot. */
   public getState(): S {
     return this.state;
+  }
+
+  /**
+   * Resets the store back to its `initialState`, records a `@@RESET` DevTools entry,
+   * and notifies all connected components and subscribers.
+   */
+  public reset(): void {
+    const prevState = this.state;
+    if (Object.is(this.initialState, prevState)) return;
+    this.state = this.initialState;
+    recordDevToolsEvent({
+      type: 'state',
+      label: '@@RESET',
+      detail: { prevState, nextState: this.initialState },
+      restore: () => this.replaceState(this.initialState),
+    });
+    this.notifySubscribers(prevState);
   }
 
   /**

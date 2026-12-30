@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { shallowEqual, Store } from './store';
 import { createAction } from './helpers/create-action';
 import { createEffectAction } from './helpers/create-effect-action';
+import { createReducer, combineReducers } from './helpers/create-reducer';
+import { createEntityAdapter } from './helpers/create-entity-adapter';
+import { createSelector } from './helpers/create-selector';
 import { effectActionMiddleware } from './middleware/effect-action-middleware';
 
 describe('Store audit regression tests', () => {
@@ -326,5 +329,68 @@ describe('Store audit regression tests', () => {
     expect(backing.has('auth_state')).toBe(false);
 
     sync.stop();
+  });
+
+  it('supports createReducer, combineReducers, createEntityAdapter, createSelector, and store.reset()', () => {
+    interface Task {
+      id: string;
+      title: string;
+      done: boolean;
+    }
+
+    const tasksAdapter = createEntityAdapter<Task>({
+      sortComparer: (a, b) => a.title.localeCompare(b.title),
+    });
+
+    const AddTask = createAction<Task, 'tasks/add'>('tasks/add');
+    const ToggleTask = createAction<string, 'tasks/toggle'>('tasks/toggle');
+    const SetQuery = createAction<string, 'ui/query'>('ui/query');
+
+    const initialTasks = tasksAdapter.getInitialState();
+    const tasksReducer = createReducer(initialTasks, on => {
+      on(AddTask, (s, a) => tasksAdapter.addOne(s, a.payload));
+      on(ToggleTask, (s, a) => {
+        const cur = s.entities[a.payload];
+        return cur ? tasksAdapter.updateOne(s, { id: a.payload, changes: { done: !cur.done } }) : s;
+      });
+    });
+
+    const uiReducer = createReducer({ query: '' }, on => {
+      on(SetQuery, (s, a) => ({ ...s, query: a.payload }));
+    });
+
+    const rootReducer = combineReducers({ tasks: tasksReducer, ui: uiReducer });
+    const store = new Store(rootReducer, { tasks: initialTasks, ui: { query: '' } });
+
+    const taskSelectors = tasksAdapter.getSelectors((s: ReturnType<typeof store.getState>) => s.tasks);
+    let computeRuns = 0;
+    const selectFiltered = createSelector(
+      taskSelectors.selectAll,
+      (s: ReturnType<typeof store.getState>) => s.ui.query,
+      (all, query) => {
+        computeRuns++;
+        return all.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
+      }
+    );
+
+    store.dispatch(AddTask({ id: '2', title: 'Beta', done: false }));
+    store.dispatch(AddTask({ id: '1', title: 'Alpha', done: false }));
+    expect(taskSelectors.selectAll(store.getState()).map(t => t.title)).toEqual(['Alpha', 'Beta']);
+
+    expect(selectFiltered(store.getState()).length).toBe(2);
+    expect(selectFiltered(store.getState()).length).toBe(2);
+    expect(computeRuns).toBe(1); // Memoized!
+
+    store.dispatch(SetQuery('alp'));
+    expect(selectFiltered(store.getState()).map(t => t.title)).toEqual(['Alpha']);
+    expect(computeRuns).toBe(2);
+
+    store.dispatch(ToggleTask('1'));
+    expect(taskSelectors.selectById('1')(store.getState())?.done).toBe(true);
+
+    // Reset restores initial state cleanly
+    store.reset();
+    expect(taskSelectors.selectTotal(store.getState())).toBe(0);
+    expect(store.getState().ui.query).toBe('');
   });
 });
