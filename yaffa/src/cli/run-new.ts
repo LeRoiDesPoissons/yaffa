@@ -64,7 +64,8 @@ export function runNew(appName?: string, dryRun = false) {
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "check": "yaffa check"
+    "check": "yaffa check",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@leroidespoissons/yaffa": "^${yaffaVersion}"
@@ -77,6 +78,12 @@ export function runNew(appName?: string, dryRun = false) {
     "vitest": "5.1.2"
   }
 }\n`,
+    dryRun
+  );
+
+  writeFile(
+    path.join(root, '.npmrc'),
+    `@leroidespoissons:registry=https://npm.pkg.github.com\n`,
     dryRun
   );
 

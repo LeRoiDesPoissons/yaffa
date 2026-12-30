@@ -5,6 +5,7 @@ export type {
   HttpFeatureConfig,
   OpenApiSchemaSource,
   YaffaApiRoutes,
+  OpenApiPathToTs,
   ScopedApiPath
 } from './http-module';
 export {

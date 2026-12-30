@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { effect } from '../core/reactivity/effect';
 import { Form } from './form';
 import { FormField } from './form-field';
 import { FormArray } from './form-array';
@@ -118,6 +119,20 @@ describe('Form & FormField', () => {
     expect(tags.dirty).toBe(true);
     tags.removeAt(-1);
     expect(tags.length).toBe(2);
+
+    // FormArray getters are signal-reactive so *for="ctrl of form.controls.tags.controls" re-renders
+    const observedCounts: number[] = [];
+    const stop = effect(() => {
+      observedCounts.push(tags.controls.length);
+    });
+    expect(observedCounts).toEqual([2]);
+    tags.push(new FormField('c'));
+    expect(observedCounts).toEqual([2, 3]);
+    tags.removeAt(0);
+    expect(observedCounts).toEqual([2, 3, 2]);
+    tags.clear();
+    expect(observedCounts).toEqual([2, 3, 2, 0]);
+    stop();
     parent.markAsSubmitted();
     expect(nested.touched).toBe(true);
     parent.destroy();

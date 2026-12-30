@@ -17,7 +17,7 @@
 ## Subpath Exports
 - `@leroidespoissons/yaffa/core`: Components, DI, signals (`ref`, `derived`, `effect`, `resource`, `toSignal`), directives, pipes, i18n, DevTools.
 - `@leroidespoissons/yaffa/router`: `Router`, `CurrentNavigation`, `<router-outlet>`, `<router-link>`.
-- `@leroidespoissons/yaffa/store`: `Store`, `createAction`, `createReducer`, `combineReducers`, `createEntityAdapter`, `createSelector`, `enableLocalSync`, `registerAutoTask`, `watchStore`.
+- `@leroidespoissons/yaffa/store`: `Store` (with `.select()`, `.enableLocalSync()`, `.registerAutoTask()`, `.watchStore()`), `createAction`, `createReducer`, `combineReducers`, `createEntityAdapter`, `createSelector`, `attachStoreLocalSync`.
 - `@leroidespoissons/yaffa/http`: `HttpClient`, `HttpModule.forRoot/forFeature`, `scope()`, auth strategies (`bearerAuth`, `jwtAuth`, `oauth2Auth`, `basicAuth`, `apiKeyAuth`, `cookieSessionAuth`, `xsrfMiddleware`, `refreshAuthInterceptor`), OpenAPI validation, `stream()`.
 - `@leroidespoissons/yaffa/ws`: `WebSocketClient`, `WebSocketModule.forRoot/forFeature`, `scope()`, `bindStore()`, `toSignal()`, `request()`, `join()`/`leave()`.
 - `@leroidespoissons/yaffa/forms`: `Form`, `FormField`, `FormArray`, `Validators`.

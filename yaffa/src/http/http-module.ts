@@ -14,6 +14,15 @@ import type { CacheKey, HttpRequestConfig, HttpRequestOptions, ResponseIntercept
 export interface YaffaApiRoutes {}
 
 /**
+ * Converts an OpenAPI path template (e.g. `'/users/{id}/posts/{postId}'`)
+ * into a TypeScript template literal type (e.g. `` `/users/${string}/posts/${string}` ``).
+ */
+export type OpenApiPathToTs<Path extends string> =
+  Path extends `${infer Head}{${string}}${infer Tail}`
+    ? `${Head}${string}${OpenApiPathToTs<Tail>}`
+    : Path;
+
+/**
  * Resolves to the relative sub-paths under `Prefix` when `YaffaApiRoutes` is populated,
  * or `string` when no schema types have been generated yet.
  */
@@ -24,7 +33,7 @@ export type ScopedApiPath<Prefix extends string> =
         [K in keyof YaffaApiRoutes & string]: K extends Prefix
           ? '' | '/'
           : K extends `${Prefix}/${infer Rest}`
-            ? `/${Rest}`
+            ? `/${OpenApiPathToTs<Rest>}`
             : never;
       }[keyof YaffaApiRoutes & string];
 

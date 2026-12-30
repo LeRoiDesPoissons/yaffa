@@ -205,10 +205,6 @@ function jsonSchemaToTs(
   return 'unknown';
 }
 
-function escapeTemplateLiteral(str: string): string {
-  return str.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
-}
-
 /**
  * Generates `src/yaffa-api.d.ts` from an OpenAPI 3.x JSON document,
  * augmenting `YaffaApiRegistry` (HTTP), `YaffaWsRegistry` (`x-yaffa-ws`), and `YaffaApiRoutes`.
@@ -217,9 +213,6 @@ export function generateApiTypesFromOpenApi(doc: OpenApiDocument): string {
   const httpLines: string[] = [];
   const routeLines: string[] = [];
   for (const [routePath, methods] of Object.entries(doc.paths || {})) {
-    const hasParam = /\{[^}]+\}/.test(routePath);
-    const safePath = escapeTemplateLiteral(routePath);
-    const tsTemplatePath = safePath.replace(/\{[^}]+\}/g, '${string}');
     const methodEntries: string[] = [];
     for (const [method, op] of Object.entries(methods || {})) {
       if (!op) continue;
@@ -229,15 +222,9 @@ export function generateApiTypesFromOpenApi(doc: OpenApiDocument): string {
       const resSchema = okResp?.content?.['application/json']?.schema;
       const bodyTs = jsonSchemaToTs(reqSchema, doc);
       const resTs = jsonSchemaToTs(resSchema, doc);
-      if (hasParam) {
-        httpLines.push(
-          `    [key: \`${escapeTemplateLiteral(upper)} ${tsTemplatePath}\`]: { body: ${bodyTs}; response: ${resTs} };`
-        );
-      } else {
-        httpLines.push(
-          `    ${JSON.stringify(`${upper} ${routePath}`)}: { body: ${bodyTs}; response: ${resTs} };`
-        );
-      }
+      httpLines.push(
+        `    ${JSON.stringify(`${upper} ${routePath}`)}: { body: ${bodyTs}; response: ${resTs} };`
+      );
       methodEntries.push(
         `${JSON.stringify(method.toLowerCase())}: { body: ${bodyTs}; response: ${resTs} }`
       );

@@ -37,10 +37,11 @@ export interface Route {
    */
   loadComponent?: () => Promise<unknown>;
   /**
-   * Lazy feature module loader returning a module exporting a `@Module()` class or `forChild()` wrapper.
+   * Lazy feature module loader returning a module namespace (e.g. `() => import('./admin/admin.module')`)
+   * or a `@Module()` class / `forChild()` wrapper (e.g. `() => import('./admin/admin.module').then(m => m.AdminModule)`).
    * @example `() => import('./admin/admin.module')`
    */
-  loadModule?: () => Promise<Record<string, unknown>>;
+  loadModule?: () => Promise<Record<string, unknown> | Constructor | unknown>;
   /**
    * Guard evaluated before activating the route; return `true` to allow, `false` to block, or a redirect path string.
    * @example `(to) => /^\d+$/.test(to.params.id) || '/'`

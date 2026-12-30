@@ -413,20 +413,31 @@ export class RouterService {
       const lazyIdxInChain = chain.findIndex(lvl => lvl.route.loadModule && !lvl.route.children);
       const lazyLevel = lazyIdxInChain !== -1 ? chain[lazyIdxInChain] : undefined;
       if (lazyLevel && lazyLevel.route.loadModule) {
-        const modExports = await lazyLevel.route.loadModule();
+        const loaded = await lazyLevel.route.loadModule();
         if (navId !== this.navigationId) return;
-        const ModOrWrapper: Constructor | ModuleWithProviders | undefined =
-          (modExports.default as Constructor | ModuleWithProviders | undefined) ||
-          (Object.values(modExports).find((exp: unknown) => {
-            if (typeof exp === 'function') {
-              return Boolean((exp as ModuleConstructor).__moduleMeta);
-            }
-            if (typeof exp === 'object' && exp !== null) {
-              const candidate = exp as Partial<ModuleWithProviders>;
-              return Boolean(candidate.ngModule && candidate.basePath !== undefined);
-            }
-            return false;
-          }) as Constructor | ModuleWithProviders | undefined);
+        let ModOrWrapper: Constructor | ModuleWithProviders | undefined;
+        if (typeof loaded === 'function' && (loaded as ModuleConstructor).__moduleMeta) {
+          ModOrWrapper = loaded as Constructor;
+        } else if (typeof loaded === 'object' && loaded !== null) {
+          const rec = loaded as Record<string, unknown>;
+          const directWrapper = loaded as Partial<ModuleWithProviders>;
+          if (directWrapper.ngModule && directWrapper.basePath !== undefined) {
+            ModOrWrapper = directWrapper as ModuleWithProviders;
+          } else {
+            ModOrWrapper =
+              (rec.default as Constructor | ModuleWithProviders | undefined) ||
+              (Object.values(rec).find((exp: unknown) => {
+                if (typeof exp === 'function') {
+                  return Boolean((exp as ModuleConstructor).__moduleMeta);
+                }
+                if (typeof exp === 'object' && exp !== null) {
+                  const candidate = exp as Partial<ModuleWithProviders>;
+                  return Boolean(candidate.ngModule && candidate.basePath !== undefined);
+                }
+                return false;
+              }) as Constructor | ModuleWithProviders | undefined);
+          }
+        }
 
         if (ModOrWrapper) {
           const rawMod = 'ngModule' in ModOrWrapper ? ModOrWrapper.ngModule : ModOrWrapper;

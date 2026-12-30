@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Plugin } from 'vite';
 import { transformComponentClass } from './class-transformer';
 import { compileTemplate } from './template-compiler';
-import { invalidateTypecheckCache, typeCheckTemplate } from './typecheck';
+import { invalidateTypecheckCache, loadProjectDeclarationFiles, typeCheckTemplate } from './typecheck';
 import { validateTemplateTags } from './tag-validator';
 import { scanProjectRegistry } from './scan-project-registry';
 import { syncRouteTypesFile } from './scan-project-routes';
@@ -14,6 +14,24 @@ import { ProjectRegistry, YaffaPluginOptions, YaffaVitePlugin } from './types';
 function normalizeAssetKey(filePath: string): string {
   const resolved = path.resolve(filePath).replace(/\\/g, '/');
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function collectDtsFiles(srcRoot: string): string[] {
+  if (!fs.existsSync(srcRoot)) return [];
+  const results: string[] = [];
+  const stack = [srcRoot];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && entry.name !== 'dist') stack.push(full);
+      } else if (entry.isFile() && entry.name.endsWith('.d.ts')) {
+        results.push(full);
+      }
+    }
+  }
+  return results;
 }
 
 function detectSchemaUrlFromModules(srcRoot: string): string | null {
@@ -57,6 +75,9 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
       const srcRoot = path.resolve(projectRoot, 'src');
       cachedRegistry = scanProjectRegistry(srcRoot);
       syncRouteTypesFile(srcRoot, cachedRegistry.routes);
+      if (enableTypecheck) {
+        loadProjectDeclarationFiles(collectDtsFiles(srcRoot));
+      }
     }
     return cachedRegistry;
   }
@@ -102,22 +123,36 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
       cachedRegistry = null;
       getRegistry();
 
-      const schemaSource =
-        options.apiSchema ?? detectSchemaUrlFromModules(path.resolve(projectRoot, 'src'));
+      const explicitSchema = options.apiSchema;
+      const detectedSchema = explicitSchema
+        ? null
+        : detectSchemaUrlFromModules(path.resolve(projectRoot, 'src'));
+      const schemaSource = explicitSchema ?? detectedSchema;
 
       if (schemaSource && (isBuildCommand || options.syncApiOnDev)) {
         const src = schemaSource;
-        let doc: OpenApiDocument;
+        let doc: OpenApiDocument | null = null;
         if (/^https?:\/\//i.test(src)) {
           const timeoutSignal =
             typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
               ? AbortSignal.timeout(15_000)
               : undefined;
-          const res = await fetch(src, { headers: { Accept: 'application/json' }, signal: timeoutSignal });
-          if (!res.ok) {
-            throw new Error(`[yaffa] Failed to fetch OpenAPI schema from ${src}: HTTP ${res.status}`);
+          try {
+            const res = await fetch(src, { headers: { Accept: 'application/json' }, signal: timeoutSignal });
+            if (!res.ok) {
+              if (explicitSchema) {
+                throw new Error(`[yaffa] Failed to fetch OpenAPI schema from ${src}: HTTP ${res.status}`);
+              }
+            } else {
+              doc = (await res.json()) as OpenApiDocument;
+            }
+          } catch (err) {
+            if (explicitSchema) throw err;
           }
-          doc = (await res.json()) as OpenApiDocument;
+        } else if (!explicitSchema && src.startsWith('/')) {
+          // Root-relative schemaUrl in HttpModule.forRoot({ schemaUrl: '/api/openapi.json' })
+          // is a runtime browser endpoint, not a local filesystem path.
+          doc = null;
         } else {
           const abs = path.resolve(projectRoot, src);
           if (!fs.existsSync(abs)) {
@@ -126,15 +161,20 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
           doc = JSON.parse(fs.readFileSync(abs, 'utf-8')) as OpenApiDocument;
         }
 
-        if (!doc || typeof doc.openapi !== 'string' || typeof doc.paths !== 'object' || doc.paths === null) {
-          throw new Error(`[yaffa] Invalid OpenAPI 3.x schema at ${src}: expected "openapi" string and "paths" object.`);
-        }
+        if (doc) {
+          if (typeof doc.openapi !== 'string' || typeof doc.paths !== 'object' || doc.paths === null) {
+            throw new Error(`[yaffa] Invalid OpenAPI 3.x schema at ${src}: expected "openapi" string and "paths" object.`);
+          }
 
-        const outPath = path.resolve(projectRoot, 'src', 'yaffa-api.d.ts');
-        const dts = generateApiTypesFromOpenApi(doc);
-        if (!fs.existsSync(outPath) || fs.readFileSync(outPath, 'utf-8') !== dts) {
-          fs.mkdirSync(path.dirname(outPath), { recursive: true });
-          fs.writeFileSync(outPath, dts, 'utf-8');
+          const outPath = path.resolve(projectRoot, 'src', 'yaffa-api.d.ts');
+          const dts = generateApiTypesFromOpenApi(doc);
+          if (!fs.existsSync(outPath) || fs.readFileSync(outPath, 'utf-8') !== dts) {
+            fs.mkdirSync(path.dirname(outPath), { recursive: true });
+            fs.writeFileSync(outPath, dts, 'utf-8');
+          }
+          if (enableTypecheck) {
+            loadProjectDeclarationFiles([outPath]);
+          }
         }
       }
     },
@@ -218,7 +258,7 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
       const registry = getRegistry();
 
       if (enableTypecheck) {
-        const typeErrors = typeCheckTemplate(cleanId, code, className, htmlContent, registry.routes);
+        const typeErrors = typeCheckTemplate(cleanId, code, className, htmlContent, registry.routes, htmlPath);
         if (typeErrors.length > 0) {
           this.error(typeErrors.join('\n'));
         }

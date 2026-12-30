@@ -130,7 +130,8 @@ export function typeCheckTemplate(
   tsCode: string,
   className: string,
   htmlContent: string,
-  routes?: ScannedRoute[]
+  routes?: ScannedRoute[],
+  htmlFilePath?: string
 ): string[] {
   const checks: string[] = [];
   const hintErrors: string[] = [];
@@ -188,7 +189,7 @@ export function typeCheckTemplate(
       try {
         const { itemVar, listExpr, indexVar, trackExprRaw } = parseForExpression(forAttr);
         const compiledList = resolveExpr(listExpr, locals);
-        checks.push(`for (const ${itemVar} of (${compiledList} || [])) {`);
+        checks.push(`for (const ${itemVar} of ((${compiledList}) || [])) {`);
         openedForBlock = true;
         nextLocals.push(itemVar);
         if (indexVar && indexVar !== '__idx') {
@@ -206,7 +207,9 @@ export function typeCheckTemplate(
     for (const [attr, val] of node.attributes.entries()) {
       const foreignHint = getForeignSyntaxHint(node.tagName, attr);
       if (foreignHint) {
-        hintErrors.push(`[Template Syntax Hint] in ${tsFilePath}: ${foreignHint}`);
+        const hintTarget = htmlFilePath ?? tsFilePath;
+        const hintLoc = node.line !== undefined ? `:${node.line}:${node.column ?? 1}` : '';
+        hintErrors.push(`[Template Syntax Hint] in ${hintTarget}${hintLoc}: ${foreignHint}`);
         continue;
       }
       if (attr === '*for' || attr === '*if' || attr === '*else' || attr === '*else-if' || attr === '*default' || attr === '*empty' || attr === '*defer') continue;
@@ -283,8 +286,7 @@ export function typeCheckTemplate(
     declare function __checkRoutePath(path: __YaffaRoutePath): void;`
     : `declare function __checkRoutePath(path: string): void;`;
 
-  const virtualCode = `
-    ${tsCode}
+  const virtualCode = `${tsCode}
     declare function __pipe(name: string, value: unknown, ...args: unknown[]): unknown;
     ${routeCheckDecl}
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -308,11 +310,61 @@ export function typeCheckTemplate(
 
   const messages = diagnostics.map(d => {
     const msg = d.getMessageText();
-    return `[Template Type Error] in ${tsFilePath}: ${
-      typeof msg === 'string' ? msg : msg.getMessageText()
-    }`;
+    const text = typeof msg === 'string' ? msg : msg.getMessageText();
+    const start = d.getStart();
+    if (start !== undefined && start < tsCode.length) {
+      const { line, column } = sourceFile.getLineAndColumnAtPos(start);
+      return `[Type Error] in ${tsFilePath}:${line}:${column}: ${text}`;
+    }
+    return `[Template Type Error] in ${tsFilePath}: ${text}`;
   });
 
   project.removeSourceFile(sourceFile);
   return [...hintErrors, ...messages];
+}
+
+/**
+ * Loads `.d.ts` ambient/module augmentation files (e.g. `src/yaffa-routes.d.ts`, `src/yaffa-api.d.ts`)
+ * into the shared `ts-morph` project so typechecking sees generated route and API types.
+ */
+export function loadProjectDeclarationFiles(dtsPaths: string[]): void {
+  const project = getTsProject();
+  for (const dtsPath of dtsPaths) {
+    const absPath = path.resolve(dtsPath);
+    if (!fs.existsSync(absPath)) continue;
+    const content = fs.readFileSync(absPath, 'utf-8');
+    project.createSourceFile(absPath, content, { overwrite: true });
+  }
+}
+
+/**
+ * Typechecks a standalone TypeScript file (service, store, guard, resolver, module, etc.)
+ * using the shared `ts-morph` project.
+ */
+export function typeCheckSourceFile(tsFilePath: string, tsCode: string): string[] {
+  const project = getTsProject();
+  const absPath = path.resolve(tsFilePath);
+  const sourceFile = project.createSourceFile(absPath, tsCode, {
+    overwrite: true
+  });
+
+  const diagnostics = sourceFile.getPreEmitDiagnostics().filter(d => {
+    const code = d.getCode();
+    return code !== 2307 && code !== 1219 && code !== 6059 && code !== 6133;
+  });
+
+  return diagnostics.map(d => {
+    const msg = d.getMessageText();
+    const start = d.getStart();
+    const loc =
+      start !== undefined
+        ? (() => {
+            const { line, column } = sourceFile.getLineAndColumnAtPos(start);
+            return `:${line}:${column}`;
+          })()
+        : '';
+    return `[Type Error] in ${tsFilePath}${loc}: ${
+      typeof msg === 'string' ? msg : msg.getMessageText()
+    }`;
+  });
 }

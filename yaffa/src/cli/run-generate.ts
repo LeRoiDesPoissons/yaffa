@@ -228,8 +228,9 @@ export class ${pascalName}Service {}\n`,
     case 'm':
     case 'module': {
       const modDir = path.join(baseDir, kebabName);
+      const modPath = path.join(modDir, `${kebabName}.module.ts`);
       writeFile(
-        path.join(modDir, `${kebabName}.module.ts`),
+        modPath,
         `import { Module, createFeatureModule } from '@leroidespoissons/yaffa/core';
 
 @Module({
@@ -243,6 +244,9 @@ export class ${pascalName}Module {
   }
 }\n`,
         dryRun
+      );
+      console.log(
+        `  ${colors.yellow('NOTE')} Register this feature module in AppModule.imports via ${pascalName}Module.forChild('/${kebabName}').`
       );
       break;
     }
@@ -290,6 +294,9 @@ export class ${pascalName}Pipe implements PipeTransform {
   }
 }\n`,
         dryRun
+      );
+      console.log(
+        `  ${colors.yellow('NOTE')} Import ${path.relative(process.cwd(), tsPath).replace(/\\/g, '/')} (e.g. in src/main.ts or src/app.module.ts) so @Pipe() registers at runtime.`
       );
       break;
     }

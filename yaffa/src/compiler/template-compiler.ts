@@ -293,7 +293,7 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
             ${poolsExpr},
             '${poolId}',
             ${anchorRef},
-            ${compiledList} || [],
+            ((${compiledList}) || []),
             (${itemVar}, ${indexVar}) => ${keyExpr},
             (__initItem, __initIdx) => {
               let ${itemVar} = __initItem;

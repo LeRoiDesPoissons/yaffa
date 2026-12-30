@@ -12,10 +12,17 @@ _another disclaimer, although I started implementation fully myself I did need t
 
 - Compile-Time DOM Generation (@leroidespoissons/yaffa/vite): A Vite plugin parses @Component decorators, external .html templates, and .scss stylesheets into direct DOM creation and update instructions.
 - Proxy Reactivity & Batching (@leroidespoissons/yaffa/core): Deep Proxy wrappers intercept property and array mutations, batching DOM updates via queueMicrotask.
-- Modular Entry Points: Cleanly separated sub-packages (@leroidespoissons/yaffa/core, @leroidespoissons/yaffa/router, @leroidespoissons/yaffa/store, @leroidespoissons/yaffa/http, @leroidespoissons/yaffa/forms, @leroidespoissons/yaffa/testing, @leroidespoissons/yaffa/vite) plus an integrated CLI (`yaffa`).
+- Modular Entry Points: Cleanly separated sub-packages (@leroidespoissons/yaffa/core, @leroidespoissons/yaffa/router, @leroidespoissons/yaffa/store, @leroidespoissons/yaffa/http, @leroidespoissons/yaffa/ws, @leroidespoissons/yaffa/forms, @leroidespoissons/yaffa/testing, @leroidespoissons/yaffa/vite) plus an integrated CLI (`yaffa`).
 
 
 ## Installation & Setup
+
+### 0. Configure GitHub Packages Registry (`.npmrc`)
+
+`@leroidespoissons/yaffa` is published to GitHub Packages. Add a `.npmrc` file in your project root (`yaffa new` creates this automatically):
+```ini
+@leroidespoissons:registry=https://npm.pkg.github.com
+```
 
 ### 1. Configure tsconfig.json
 
@@ -38,16 +45,18 @@ Include libs to support features.
 
 ### 2. Configure vite.config.ts
 
-Add `YaffaPlugin()` to your Vite configuration:
+Add `YaffaPlugin()` and `yaffaTestConfig()` to your Vite configuration (install `sass` if using `.scss` stylesheets):
 ```typescript
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
-import { YaffaPlugin } from '@leroidespoissons/yaffa/vite';
+import { YaffaPlugin, yaffaTestConfig } from '@leroidespoissons/yaffa/vite';
 
 export default defineConfig({
   plugins: [YaffaPlugin()],
   optimizeDeps: {
     exclude: ['@leroidespoissons/yaffa']
-  }
+  },
+  test: yaffaTestConfig()
 });
 ```
 
@@ -60,7 +69,7 @@ Sub-package	Purpose
   - `Emitter`, `bootstrapModule`, `createFeatureModule`
   - `InjectionToken`, `DIContainer`, and `useValue` / `useClass` / `useFactory` providers
   - Fine-grained reactivity: `ref()`, `derived()`, `effect()`, `resource()`
-  - Built-in pipes: `uppercase`, `lowercase`, `json`, `currency`, `date`
+  - Built-in pipes: `uppercase`, `lowercase`, `json`, `currency`, `date`, `number`, `translate`
   - Lifecycle interfaces (`OnMount`, `OnChanges`, `OnUnmount`)
   - Native `<slot>` content projection
 #### @leroidespoissons/yaffa/router
@@ -83,7 +92,7 @@ Sub-package	Purpose
   - Exponential-backoff retries and bounded hierarchical `CacheKey` caching with race-safe invalidation
 #### @leroidespoissons/yaffa/ws
   - `WebSocketClient`, `WebSocketModule.forRoot()`, `WebSocketModule.forFeature()`, and channel-scoped `ws.scope('chat:')` clients
-  - Typed middleware pipelines (`pipeWsMiddlewares`), auth helpers (`wsBearerAuth`, `wsApiKeyAuth`, `wsQueryTokenAuth`, `handshakeAuth`), RPC `ws.request()`, room `join()`/`leave()` auto-resubscribe, reactive `status`/`lastError` signals, exponential-backoff reconnect, heartbeats, outbound queue, and OpenAPI `x-yaffa-ws` schema validation
+  - Typed middleware pipelines (`pipeWsMiddlewares`), auth helpers (`wsBearerAuth`, `wsApiKeyAuth`, `wsQueryTokenAuth`), `handshakeAuth` config option, RPC `ws.request()`, room `join()`/`leave()` auto-resubscribe, reactive `status`/`lastError` signals, exponential-backoff reconnect, heartbeats, outbound queue, and OpenAPI `x-yaffa-ws` schema validation
 #### @leroidespoissons/yaffa/vite
   - Build-time AST transformer & smart expression compiler
   - Deterministic client bundle splitting (`yaffa-runtime`, `vendor`, route chunks) & SHA-256 `yaffa-manifest.json` emission
@@ -132,7 +141,7 @@ Components pair a TypeScript class with external .html and .scss files scoped au
 - Conditionals & Switch: `*if="!isLoading && user"`, `*else-if`, `*else`, and `*switch` / `*case` / `*default` (lazily mounted with automatic cleanup)
 - Keyed & Nested Loops: `*for="item of items; index as i; trackBy: item.id"` with optional `*empty` fallback (per-row isolated pools for nested `*for`)
 - Deferred Rendering & Refs: `*defer="viewport|idle|interaction|cond"`, `#ref` template references (`@ViewChild`), and `use:*` directives (`use:clickOutside`, `use:autofocus`, `use:trapFocus`, `use:tooltip`, `use:intersectionObserver`)
-- Built-in Elements: `<router-link>`, `<router-outlet>`, `<error-boundary>`, `<suspense>`, `<modal-dialog>`, `<tooltip-overlay>`, `<devtools-overlay>`
+- Built-in Elements: `<router-link>`, `<router-outlet>`, `<error-boundary>`, `<suspense-boundary>`, `<modal-dialog>`, `<tooltip-overlay>`, `<devtools-overlay>`
 
 ### 2. Reactivity, Lifecycle & Dependency Injection (@leroidespoissons/yaffa/core)
 
@@ -145,7 +154,7 @@ const users = resource((signal) => http.get<User[]>('/users', { signal }));
 
 Component lifecycle runs `onChanges()` before `onMount()`, cleans up subscriptions on `onUnmount()`, and re-runs `onMount()` if re-attached (for example when toggling `*if`).
 
-Register custom tokens and providers in `@Module({ providers: [...] })` or child injectors:
+Register custom tokens and providers in `@Module({ providers: [...] })` or child injectors, and consume them via `Injector.resolve(API_URL)` or `useFactory` + `deps: [API_URL]`:
 ```typescript
 const API_URL = new InjectionToken<string>('API_URL');
 
@@ -201,7 +210,7 @@ export class TasksComponent {
 export class AppStore extends Store<AppState, AppAction> {
   constructor() {
     super(appReducer, initialState, [effectActionMiddleware]);
-    this.registerAutoTask(loadTasks, { run: 'firstMountOnly' });
+    this.registerAutoTask(() => loadTasks(), { trigger: 'firstMountOnly' });
     this.enableLocalSync({ key: 'app-state', storage: 'localStorage', syncOn: 'change' });
   }
 }

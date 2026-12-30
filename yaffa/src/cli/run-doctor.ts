@@ -53,8 +53,9 @@ export function runDoctor(rootDir = process.cwd()): boolean {
         console.log(`  ${colors.green('OK')}   tsconfig.json: useDefineForClassFields is false`);
       } else {
         console.log(
-          `  ${colors.yellow('WARN')} tsconfig.json: set "useDefineForClassFields": false so @Prop()/@Emit() work cleanly`
+          `  ${colors.red('FAIL')} tsconfig.json: set "useDefineForClassFields": false so @Prop()/@Emit() work cleanly`
         );
+        ok = false;
       }
     } catch {
       console.log(`  ${colors.yellow('WARN')} tsconfig.json could not be parsed as JSON`);
@@ -85,6 +86,26 @@ export function runDoctor(rootDir = process.cwd()): boolean {
   } else {
     console.log(`  ${colors.red('FAIL')} vite.config.ts not found`);
     ok = false;
+  }
+
+  const pkgPath = path.resolve(rootDir, 'package.json');
+  if (fs.existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
+      if (allDeps.sass) {
+        console.log(`  ${colors.green('OK')}   package.json: sass is configured for .scss component styles`);
+      } else {
+        console.log(
+          `  ${colors.yellow('WARN')} package.json: "sass" is not listed in devDependencies (required for .scss styleUrl files)`
+        );
+      }
+    } catch {
+      // ignore invalid package.json
+    }
   }
 
   console.log('');

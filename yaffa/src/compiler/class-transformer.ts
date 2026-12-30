@@ -244,11 +244,37 @@ function injectConstructorDeps(
     }
   }
 
+  // Lower non-static, non-decorated instance class field initializers into the constructor
+  // after DI resolution so fields like `filter = this.store.select('filter')` or
+  // `api = this.http.scope('/tasks')` can safely reference constructor-injected deps
+  // even under native ES2022 class fields (Vite 8 / Vitest 5).
+  const fieldInitStmts: t.Statement[] = [];
+  classPath.node.body.body = classPath.node.body.body.filter(member => {
+    if (
+      t.isClassProperty(member) &&
+      !member.static &&
+      (!member.decorators || member.decorators.length === 0) &&
+      member.value
+    ) {
+      fieldInitStmts.push(
+        t.expressionStatement(
+          t.assignmentExpression(
+            '=',
+            t.memberExpression(t.thisExpression(), member.key, Boolean(member.computed)),
+            member.value
+          )
+        )
+      );
+      return false;
+    }
+    return true;
+  });
+
   const superIdx = ctor.body.body.findIndex(
     stmt =>
       t.isExpressionStatement(stmt) &&
       t.isCallExpression(stmt.expression) &&
       t.isSuper(stmt.expression.callee)
   );
-  ctor.body.body.splice(superIdx + 1, 0, ...resolveStmts);
+  ctor.body.body.splice(superIdx + 1, 0, ...resolveStmts, ...fieldInitStmts);
 }

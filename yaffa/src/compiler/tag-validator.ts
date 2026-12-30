@@ -32,11 +32,17 @@ export function validateTemplateTags(
     if (tag === 'router-link' && concreteRoutes.length > 0) {
       const staticTo = node.attributes.get('to');
       if (staticTo !== undefined && !matchesRegisteredRoute(staticTo, concreteRoutes)) {
-        const available = concreteRoutes.map(r => r.pattern).join(', ');
+        const available = Array.from(new Set(concreteRoutes.map(r => r.pattern))).join(', ');
         errors.push(
           `[Invalid Route] <router-link to="${staticTo}"> in ${htmlFilePath}${loc} does not match any registered route. Available routes: ${available}`
         );
       }
+    }
+
+    if (tag === 'suspense') {
+      errors.push(
+        `[Invalid Element] <suspense> in ${htmlFilePath}${loc} is not a valid custom element. Did you mean "<suspense-boundary>"?`
+      );
     }
 
     if (tag.includes('-') && !BUILTIN_TAGS.has(tag)) {

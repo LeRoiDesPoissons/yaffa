@@ -12,7 +12,7 @@ export {
 export type { ScannedRoute } from './scan-project-routes';
 export { validateTemplateTags } from './tag-validator';
 export { compileTemplate } from './template-compiler';
-export { typeCheckTemplate, invalidateTypecheckCache } from './typecheck';
+export { typeCheckTemplate, typeCheckSourceFile, loadProjectDeclarationFiles, invalidateTypecheckCache } from './typecheck';
 export { YaffaPlugin } from './vite-plugin';
 export { yaffaTestConfig } from './yaffa-test-config';
 export type {

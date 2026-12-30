@@ -59,10 +59,28 @@ describe('OpenAPI 3.x schema codegen & runtime validation', () => {
     vi.restoreAllMocks();
   });
 
-  it('generates YaffaApiRegistry and YaffaWsRegistry TypeScript declarations', () => {
-    const dts = generateApiTypesFromOpenApi(SAMPLE_OPENAPI);
+  it('generates YaffaApiRegistry and YaffaWsRegistry TypeScript declarations without TS2411/TS2413 index collisions', () => {
+    const dts = generateApiTypesFromOpenApi({
+      ...SAMPLE_OPENAPI,
+      paths: {
+        ...SAMPLE_OPENAPI.paths,
+        '/tasks/{id}': {
+          get: { responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/Task' } } } } } }
+        },
+        '/tasks/stats': {
+          get: { responses: { '200': { content: { 'application/json': { schema: { type: 'object', properties: { count: { type: 'number' } } } } } } } }
+        },
+        '/tasks/{id}/comments': {
+          get: { responses: { '200': { content: { 'application/json': { schema: { type: 'array', items: { type: 'string' } } } } } } }
+        }
+      }
+    });
     expect(dts).toContain('interface YaffaApiRegistry');
     expect(dts).toContain('"POST /tasks"');
+    expect(dts).toContain('"GET /tasks/{id}"');
+    expect(dts).toContain('"GET /tasks/stats"');
+    expect(dts).toContain('"GET /tasks/{id}/comments"');
+    expect(dts).not.toContain('[key: `GET /tasks/${string}`]');
     expect(dts).toContain('interface YaffaWsRegistry');
     expect(dts).toContain('"task:created"');
   });

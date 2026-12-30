@@ -1,3 +1,4 @@
+import { ref } from '../core/reactivity/ref';
 import { FormField } from './form-field';
 import { Form } from './form';
 import { FieldsMap } from './types';
@@ -18,6 +19,7 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
   private _listeners = new Set<(val: Array<C['value']>) => void>();
   private _dirty = false;
   private _batching = false;
+  private _version = ref(0);
 
   constructor(controls: C[] = []) {
     controls.forEach(c => this.insertInternal(this._entries.length, c));
@@ -25,38 +27,47 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
   }
 
   public get controls(): readonly C[] {
+    this._version();
     return this._entries.map(e => e.control);
   }
 
   public get length(): number {
+    this._version();
     return this._entries.length;
   }
 
   public get value(): Array<C['value']> {
+    this._version();
     return this._entries.map(e => e.control.value);
   }
 
   public get valid(): boolean {
+    this._version();
     return this._entries.every(e => e.control.valid);
   }
 
   public get invalid(): boolean {
+    this._version();
     return this._entries.some(e => e.control.invalid);
   }
 
   public get dirty(): boolean {
+    this._version();
     return this._dirty || this._entries.some(e => e.control.dirty);
   }
 
   public get touched(): boolean {
+    this._version();
     return this._entries.some(e => e.control.touched);
   }
 
   public get pending(): boolean {
+    this._version();
     return this._entries.some(e => e.control.pending);
   }
 
   public at(index: number): C | undefined {
+    this._version();
     return this._entries[index]?.control;
   }
 
@@ -182,7 +193,8 @@ export class FormArray<C extends ArrayControl = FormField<any>> {
   }
 
   private notify(): void {
-    const val = this.value;
+    this._version.update(v => v + 1);
+    const val = this._entries.map(e => e.control.value);
     this._listeners.forEach(fn => fn(val));
   }
 }

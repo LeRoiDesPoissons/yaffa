@@ -116,6 +116,45 @@ export function scanProjectRoutes(srcRoot: string): ScannedRoute[] {
 
   const parsedFiles: Array<{ file: string; ast: t.File }> = [];
   const modulePrefixes = new Map<string, string>();
+  const filePrefixes = new Map<string, string>();
+
+  function resolveImportSpecifier(fromFile: string, specifier: string): string | null {
+    if (!specifier.startsWith('.')) return null;
+    const base = path.resolve(path.dirname(fromFile), specifier);
+    const candidates = [base, `${base}.ts`, path.join(base, 'index.ts')];
+    for (const c of candidates) {
+      if (fs.existsSync(c) && fs.statSync(c).isFile()) {
+        return path.resolve(c);
+      }
+    }
+    return path.resolve(base.endsWith('.ts') ? base : `${base}.ts`);
+  }
+
+  function findDynamicImportSpecifier(node: t.Node | null | undefined): string | null {
+    if (!node) return null;
+    let found: string | null = null;
+    if (node.type === 'ImportExpression') {
+      return extractString((node as unknown as { source?: t.Node }).source);
+    }
+    if (t.isCallExpression(node) && t.isImport(node.callee)) {
+      return extractString(node.arguments[0]);
+    }
+    if (t.isArrowFunctionExpression(node) || t.isFunctionExpression(node)) {
+      if (t.isExpression(node.body)) {
+        return findDynamicImportSpecifier(node.body);
+      }
+      for (const stmt of node.body.body) {
+        if (t.isReturnStatement(stmt) && stmt.argument) {
+          found = findDynamicImportSpecifier(stmt.argument);
+          if (found) return found;
+        }
+      }
+    }
+    if (t.isCallExpression(node) && t.isMemberExpression(node.callee)) {
+      return findDynamicImportSpecifier(node.callee.object);
+    }
+    return found;
+  }
 
   for (const file of tsFiles) {
     const content = fs.readFileSync(file, 'utf-8');
@@ -151,6 +190,18 @@ export function scanProjectRoutes(srcRoot: string): ScannedRoute[] {
               modulePrefixes.set(modArg.name, prefix);
             }
           }
+        },
+        ObjectExpression(objPath: NodePath<t.ObjectExpression>) {
+          const lazyMod = getObjectProp(objPath.node, 'loadModule');
+          if (!lazyMod) return;
+          const rawPath = extractString(getObjectProp(objPath.node, 'path'));
+          const spec = findDynamicImportSpecifier(lazyMod);
+          if (rawPath !== null && spec) {
+            const resolved = resolveImportSpecifier(file, spec);
+            if (resolved) {
+              filePrefixes.set(resolved, rawPath);
+            }
+          }
         }
       });
     } catch {
@@ -160,7 +211,7 @@ export function scanProjectRoutes(srcRoot: string): ScannedRoute[] {
 
   const routes: ScannedRoute[] = [];
 
-  for (const { ast } of parsedFiles) {
+  for (const { file, ast } of parsedFiles) {
     // Collect top-level const route arrays so `@Module({ routes })` referencing a local variable works too
     const localArrays = new Map<string, t.ArrayExpression>();
     for (const stmt of ast.program.body) {
@@ -192,7 +243,7 @@ export function scanProjectRoutes(srcRoot: string): ScannedRoute[] {
         if (!t.isObjectExpression(arg)) return;
 
         const modName = classPath.node.id?.name ?? 'AnonymousModule';
-        const prefix = modulePrefixes.get(modName) ?? '';
+        const prefix = modulePrefixes.get(modName) ?? filePrefixes.get(path.resolve(file)) ?? '';
         const routesProp = getObjectProp(arg, 'routes');
         if (!routesProp) return;
 
