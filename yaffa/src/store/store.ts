@@ -2,6 +2,7 @@ import { Action, ConnectableComponent, Dispatch, Listener, Reducer, Middleware, 
 import { isProductionEnvironment, recordDevToolsEvent } from "../core/devtools/history";
 import { ref } from "../core/reactivity";
 import type { ReadonlyRef } from "../core/reactivity";
+import { attachStoreLocalSync, type LocalSyncHandle, type LocalSyncOptions } from "./helpers/local-sync";
 
 function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   if (typeof value !== 'object' || value === null) return value;
@@ -91,6 +92,8 @@ export class Store<S, A extends Action = Action> {
   private notifyPending = false;
   private hasRecordedInit = false;
   private connectedComponents = new WeakMap<object, () => void>();
+  private connectedCount = 0;
+  private disconnectListeners = new Set<(remainingCount: number) => void>();
   private autoTasks: RegisteredAutoTask<S, A>[] = [];
   private dispatchFn: NextDispatch = () => {
     throw new Error('[yaffa/store] Dispatching while constructing middleware is not allowed.');
@@ -353,6 +356,23 @@ export class Store<S, A extends Action = Action> {
   }
 
   /**
+   * Registers a callback invoked whenever a connected component unmounts/disconnects,
+   * receiving the number of still-connected components.
+   */
+  public onComponentDisconnect(listener: (remainingCount: number) => void): () => void {
+    this.disconnectListeners.add(listener);
+    return () => this.disconnectListeners.delete(listener);
+  }
+
+  /**
+   * Connects this store to `localStorage`, `sessionStorage`, JSON serialization,
+   * or a custom {@link StoreStorageAdapter} with conditional restore, sync triggers, and wipe policies.
+   */
+  public enableLocalSync(options: LocalSyncOptions<S>): LocalSyncHandle {
+    return attachStoreLocalSync(this, options);
+  }
+
+  /**
    * Connects a component so store state changes schedule batched DOM updates and clean up on unmount.
    * Idempotent per mounted component; also triggers any registered auto-tasks.
    */
@@ -365,9 +385,17 @@ export class Store<S, A extends Action = Action> {
       target.__triggerUpdate?.();
     });
 
+    this.connectedCount++;
+    let disconnected = false;
     const unsubscribe = () => {
+      if (disconnected) return;
+      disconnected = true;
       this.connectedComponents.delete(component);
       rawUnsub();
+      this.connectedCount = Math.max(0, this.connectedCount - 1);
+      for (const fn of Array.from(this.disconnectListeners)) {
+        fn(this.connectedCount);
+      }
     };
     this.connectedComponents.set(component, unsubscribe);
 

@@ -195,3 +195,40 @@ export class UserBadgeComponent {
 ## Dev-Mode Immutability (`deepFreeze`)
 
 In development builds, `Store` automatically deep-freezes its initial state and every new state returned by your reducer. Attempting to mutate a store object or array directly in a component (e.g. `this.items().push(...)` or `this.store.getState().user.name = '...'`) immediately throws a `TypeError`. In production builds (`NODE_ENV === 'production'` / `import.meta.env.PROD`), freezing is skipped for zero runtime overhead.
+
+
+## Local Sync (`enableLocalSync` & `StoreStorageAdapter`)
+
+Persist any `Store` to `localStorage`, `sessionStorage`, JSON (`sync.toJson()`), or a custom backend implementing `StoreStorageAdapter`:
+
+```ts
+import type { StoreStorageAdapter } from '@leroidespoissons/yaffa/store';
+
+// Any custom backend (IndexedDB, Electron FS, encrypted storage, etc.) implements:
+export interface StoreStorageAdapter {
+  getItem(key: string): string | null | Promise<string | null>;
+  setItem(key: string, value: string): void | Promise<void>;
+  removeItem(key: string): void | Promise<void>;
+}
+```
+
+```ts
+@Injectable()
+export class AuthStore extends Store<AuthState, AuthAction> {
+  constructor() {
+    super(authReducer, initialState);
+
+    this.enableLocalSync({
+      key: 'yaffa_auth',
+      storage: 'localStorage', // 'localStorage' | 'sessionStorage' | custom StoreStorageAdapter
+      pick: ['token', 'user'],
+      restore: persisted => Boolean(persisted.token), // optional conditional restore
+      syncOn: 'change',                               // 'change' | 'unmount' | (next, prev) => boolean
+      debounceMs: 100,                                // optional debounce
+      wipeWhen: state => !state.isAuthenticated,      // wipe on condition
+      wipeOnUnmount: false,                           // or wipe when last component unmounts
+      ttlMs: 24 * 60 * 60 * 1000,                     // wipe/ignore after 24h since last usage
+    });
+  }
+}
+```

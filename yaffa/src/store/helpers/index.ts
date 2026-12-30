@@ -6,3 +6,10 @@ export type {
   ActionCreatorWithPayload,
   ActionCreatorWithoutPayload,
 } from './create-action';
+export { attachStoreLocalSync } from './local-sync';
+export type {
+  StoreStorageAdapter,
+  BuiltInStorageType,
+  LocalSyncOptions,
+  LocalSyncHandle,
+} from './local-sync';

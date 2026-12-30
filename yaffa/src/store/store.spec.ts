@@ -264,4 +264,67 @@ describe('Store audit regression tests', () => {
       store.getState().items.push('b');
     }).toThrow(TypeError);
   });
+
+  it('persists, conditionally restores, syncs, and wipes store state via enableLocalSync() and custom StoreStorageAdapter', async () => {
+    const backing = new Map<string, string>();
+    const customAdapter = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      },
+    };
+
+    const SetToken = createAction<string | null, 'auth/token'>('auth/token');
+    type S = { token: string | null; count: number };
+    type A = ReturnType<typeof SetToken>;
+
+    // Pre-populate storage to verify conditional restore
+    backing.set(
+      'auth_state',
+      JSON.stringify({ updatedAt: Date.now(), state: { token: 'saved-jwt' } })
+    );
+
+    const store = new Store<S, A>(
+      (state, action) => (SetToken.match(action) ? { ...state, token: action.payload } : state),
+      { token: null, count: 0 }
+    );
+
+    const sync = store.enableLocalSync({
+      key: 'auth_state',
+      storage: customAdapter,
+      pick: ['token'],
+      restore: persisted => Boolean(persisted.token),
+      syncOn: 'change',
+      wipeWhen: state => state.token === null,
+      ttlMs: 60_000,
+    });
+
+    await Promise.resolve();
+    expect(store.getState().token).toBe('saved-jwt');
+    expect(sync.toJson()).toBe(JSON.stringify({ token: 'saved-jwt' }));
+
+    // Updating token syncs to custom adapter
+    store.dispatch(SetToken('new-jwt'));
+    await Promise.resolve();
+    expect(backing.get('auth_state')).toContain('new-jwt');
+
+    // Setting token to null triggers wipeWhen
+    store.dispatch(SetToken(null));
+    await Promise.resolve();
+    expect(backing.has('auth_state')).toBe(false);
+
+    // Expired TTL entry is wiped and not restored
+    backing.set(
+      'auth_state',
+      JSON.stringify({ updatedAt: Date.now() - 120_000, state: { token: 'expired-jwt' } })
+    );
+    const restored = await sync.restoreNow();
+    expect(restored).toBe(false);
+    expect(backing.has('auth_state')).toBe(false);
+
+    sync.stop();
+  });
 });

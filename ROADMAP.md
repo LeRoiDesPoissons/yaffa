@@ -11,6 +11,7 @@
 ## Store
 - [x] **Autoconnect on mount**: the injected store(s) automastically connect when the component mount and disconnect when it unmounts.
 - [x] **Autotask**: Allow an effectAction to be called automatically when a store connects to a component (firstMountOnly / Always / AfterXAmountOfTime /  Conditional based on store content)
+- [x] **Local sync**: Allow a store to connect to a local storage solution (localstorage, sessionstorage, write as json, custom solution) with (optional) conditional restore, finegrained control over when the sync happens (every change, onUnmount, specific condition), when to wipe to local storage (unMount, condition, after X time after last usage)
 
 
 # Yaffa Roadmap 4.0
