@@ -99,7 +99,7 @@ export class HttpClient {
     this.schemaValidationMode = options.mode ?? 'strict';
     const resolvedUrl = /^https?:\/\//i.test(schemaUrl)
       ? schemaUrl
-      : this.baseUrl && !schemaUrl.startsWith(this.baseUrl)
+      : this.baseUrl && schemaUrl !== this.baseUrl && !schemaUrl.startsWith(this.baseUrl + '/')
         ? `${this.baseUrl}${schemaUrl.startsWith('/') ? schemaUrl : `/${schemaUrl}`}`
         : schemaUrl;
 
@@ -625,8 +625,17 @@ export class HttpClient {
         config.onUploadProgress({ loaded: total, total, percent: 100 });
       }
 
+      const retryFetch = (overrideHeaders?: Record<string, string>) =>
+        fetch(fullUrl, {
+          method: config.method,
+          headers: overrideHeaders ? mergeHeadersCaseInsensitive(headers, overrideHeaders) : headers,
+          body: serializedBody,
+          signal: controller.signal,
+          ...(credentials !== undefined ? { credentials } : {}),
+        });
+
       for (const interceptor of this.responseInterceptors) {
-        response = await interceptor(response);
+        response = await interceptor(response, config, retryFetch);
       }
 
       if (response.status === 204 || response.status === 205 || response.status === 304) {
@@ -644,44 +653,56 @@ export class HttpClient {
 
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
       const isJson = contentType.includes('application/json') || contentType.includes('+json');
-      let rawText: string;
-      if (config.onDownloadProgress && response.body && typeof response.body.getReader === 'function') {
-        const total = Number(response.headers.get('content-length') || 0);
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let loaded = 0;
-        let text = '';
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          loaded += value.byteLength;
-          text += decoder.decode(value, { stream: true });
-          const percent = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
-          config.onDownloadProgress({ loaded, total, percent });
-        }
-        text += decoder.decode();
-        if (total === 0) {
-          config.onDownloadProgress({ loaded, total: loaded, percent: 100 });
-        }
-        rawText = text;
-      } else {
-        rawText = await response.text();
-      }
       let data: unknown;
-      if (isJson) {
-        if (!rawText.trim()) {
-          data = undefined;
-        } else if (!response.ok) {
+      if (config.responseType === 'blob') {
+        data = await response.blob();
+      } else if (config.responseType === 'arraybuffer') {
+        data = await response.arrayBuffer();
+      } else {
+        let rawText: string;
+        if (config.onDownloadProgress && response.body && typeof response.body.getReader === 'function') {
+          const total = Number(response.headers.get('content-length') || 0);
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let loaded = 0;
+          let text = '';
           try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              loaded += value.byteLength;
+              text += decoder.decode(value, { stream: true });
+              const percent = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+              config.onDownloadProgress({ loaded, total, percent });
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          text += decoder.decode();
+          if (total === 0) {
+            config.onDownloadProgress({ loaded, total: loaded, percent: 100 });
+          }
+          rawText = text;
+        } else {
+          rawText = await response.text();
+        }
+        if (config.responseType === 'text') {
+          data = rawText;
+        } else if (isJson) {
+          if (!rawText.trim()) {
+            data = undefined;
+          } else if (!response.ok) {
+            try {
+              data = JSON.parse(rawText);
+            } catch {
+              data = rawText;
+            }
+          } else {
             data = JSON.parse(rawText);
-          } catch {
-            data = rawText;
           }
         } else {
-          data = JSON.parse(rawText);
+          data = rawText;
         }
-      } else {
-        data = rawText;
       }
 
       if (!response.ok) {

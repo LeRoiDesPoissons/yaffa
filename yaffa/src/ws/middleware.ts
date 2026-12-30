@@ -50,8 +50,11 @@ export function wsQueryTokenAuth(
 ): string {
   const token = getToken();
   if (!token) return url;
-  const sep = url.includes('?') ? '&' : '?';
-  return `${url}${sep}${encodeURIComponent(paramName)}=${encodeURIComponent(token)}`;
+  const hashIdx = url.indexOf('#');
+  const base = hashIdx === -1 ? url : url.slice(0, hashIdx);
+  const hash = hashIdx === -1 ? '' : url.slice(hashIdx);
+  const sep = base.includes('?') ? '&' : '?';
+  return `${base}${sep}${encodeURIComponent(paramName)}=${encodeURIComponent(token)}${hash}`;
 }
 
 /**
@@ -64,7 +67,7 @@ export function wsBearerAuth(
   return ctx => {
     if (ctx.direction !== 'send') return ctx;
     const token = getToken();
-    if (!token || typeof ctx.payload !== 'object' || ctx.payload === null) return ctx;
+    if (!token || typeof ctx.payload !== 'object' || ctx.payload === null || Array.isArray(ctx.payload)) return ctx;
     return {
       ...ctx,
       payload: { ...(ctx.payload as Record<string, unknown>), token },
@@ -82,7 +85,7 @@ export function wsApiKeyAuth(
   return ctx => {
     if (ctx.direction !== 'send') return ctx;
     const key = typeof keyOrGetter === 'function' ? keyOrGetter() : keyOrGetter;
-    if (!key || typeof ctx.payload !== 'object' || ctx.payload === null) return ctx;
+    if (!key || typeof ctx.payload !== 'object' || ctx.payload === null || Array.isArray(ctx.payload)) return ctx;
     return {
       ...ctx,
       payload: { ...(ctx.payload as Record<string, unknown>), [fieldName]: key },

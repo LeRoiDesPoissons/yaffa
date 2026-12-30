@@ -62,7 +62,7 @@ describe('OpenAPI 3.x schema codegen & runtime validation', () => {
   it('generates YaffaApiRegistry and YaffaWsRegistry TypeScript declarations', () => {
     const dts = generateApiTypesFromOpenApi(SAMPLE_OPENAPI);
     expect(dts).toContain('interface YaffaApiRegistry');
-    expect(dts).toContain('"POST "');
+    expect(dts).toContain('"POST /tasks"');
     expect(dts).toContain('interface YaffaWsRegistry');
     expect(dts).toContain('"task:created"');
   });

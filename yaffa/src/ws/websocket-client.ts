@@ -2,6 +2,7 @@ import { batch, Injectable, ref, toSignal } from '../core';
 import type { Ref, ToSignalOptions } from '../core';
 import { recordDevToolsRequest } from '../core/devtools/history';
 import { ScopedWebSocketClient } from './websocket-module';
+import type { WsMessageContext, WsMiddleware } from './middleware';
 import type {
   RegisteredWsEvent,
   WebSocketConnectOptions,
@@ -59,6 +60,7 @@ export class WebSocketClient {
   private retryCount = 0;
   private manuallyClosed = false;
   private validatorHook: WsValidatorHook | null = null;
+  private middlewares: WsMiddleware<any, any>[] = [];
   private activeRooms = new Set<string>();
   private nextRpcId = 1;
   private pendingRpc = new Map<
@@ -71,9 +73,27 @@ export class WebSocketClient {
     this.validatorHook = hook;
   }
 
+  /** Registers global WebSocket middlewares executed on outbound and inbound envelopes. */
+  public useMiddleware(...middlewares: WsMiddleware<any, any>[]): void {
+    this.middlewares.push(...middlewares);
+  }
+
+  private runMiddlewares(initial: WsMessageContext): WsMessageContext {
+    let ctx = initial;
+    for (const mw of this.middlewares) {
+      ctx = mw(ctx);
+    }
+    return ctx;
+  }
+
   /** Opens a WebSocket connection to `url` and begins flushing queued messages once open. */
   public connect(url: string, options: WebSocketConnectOptions = {}): void {
+    const changingUrl = this.url !== '' && this.url !== url;
     this.disconnect();
+    if (changingUrl) {
+      this.queue = [];
+      this.activeRooms.clear();
+    }
     this.url = url;
     this.options = options;
     this.manuallyClosed = false;
@@ -81,10 +101,18 @@ export class WebSocketClient {
     this.openSocket();
   }
 
-  /** Closes the active WebSocket connection and cancels any pending reconnect/heartbeat timers. */
+  /** Closes the active WebSocket connection and cancels any pending reconnect/heartbeat/RPC timers. */
   public disconnect(code?: number, reason?: string): void {
     this.manuallyClosed = true;
     this.clearTimers();
+    if (this.pendingRpc.size > 0) {
+      const err = new Error('[yaffa/ws] WebSocket disconnected before RPC response was received.');
+      for (const [, pending] of this.pendingRpc) {
+        clearTimeout(pending.timer);
+        pending.reject(err);
+      }
+      this.pendingRpc.clear();
+    }
     if (this.socket) {
       try {
         this.socket.close(code, reason);
@@ -101,16 +129,17 @@ export class WebSocketClient {
    * the serialized message is queued and flushed automatically on `open`.
    */
   public send<E extends RegisteredWsEvent>(event: E, payload: WsSendPayload<E>): void {
-    this.validatorHook?.('send', event, payload);
+    const ctx = this.runMiddlewares({ direction: 'send', event, payload });
+    this.validatorHook?.('send', ctx.event, ctx.payload);
     const serialize =
       this.options.serialize ?? ((type: string, data: unknown) => JSON.stringify({ type, payload: data }));
-    const frame = serialize(event, payload);
+    const frame = serialize(ctx.event, ctx.payload);
 
     recordDevToolsRequest({
       kind: 'ws',
       method: 'SEND',
-      url: `${this.url} [${event}]`,
-      payload,
+      url: `${this.url} [${ctx.event}]`,
+      payload: ctx.payload,
     });
 
     if (this.socket && this.socket.readyState === WS_OPEN) {
@@ -138,22 +167,23 @@ export class WebSocketClient {
     payload: WsSendPayload<E>,
     options: { timeoutMs?: number } = {}
   ): Promise<TRes> {
-    this.validatorHook?.('send', event, payload);
+    const ctx = this.runMiddlewares({ direction: 'send', event, payload });
+    this.validatorHook?.('send', ctx.event, ctx.payload);
     const id = `rpc_${this.nextRpcId++}`;
     const timeoutMs = options.timeoutMs ?? 10_000;
-    const frame = JSON.stringify({ type: event, payload, id });
+    const frame = JSON.stringify({ type: ctx.event, payload: ctx.payload, id });
 
     recordDevToolsRequest({
       kind: 'ws',
       method: 'RPC',
-      url: `${this.url} [${event}]`,
-      payload,
+      url: `${this.url} [${ctx.event}]`,
+      payload: ctx.payload,
     });
 
     return new Promise<TRes>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingRpc.delete(id);
-        reject(new Error(`[yaffa/ws] RPC request "${event}" timed out after ${timeoutMs}ms.`));
+        reject(new Error(`[yaffa/ws] RPC request "${ctx.event}" timed out after ${timeoutMs}ms.`));
       }, timeoutMs);
 
       this.pendingRpc.set(id, { resolve, reject, timer });
@@ -161,7 +191,7 @@ export class WebSocketClient {
       if (this.socket && this.socket.readyState === WS_OPEN) {
         this.socket.send(frame);
       } else {
-        this.queue.push(frame);
+        this.enqueueFrame(frame);
       }
     });
   }
@@ -236,29 +266,35 @@ export class WebSocketClient {
 
     const unsubs: Array<() => void> = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const buffer = new Map<string, unknown[]>();
-    let bufferedCount = 0;
+    const orderedBuffer: Array<{ event: string; payload: unknown }> = [];
 
     const flush = () => {
       if (timer !== null) {
         clearTimeout(timer);
         timer = null;
       }
-      if (bufferedCount === 0) return;
-      const entries = Array.from(buffer.entries());
-      buffer.clear();
-      bufferedCount = 0;
+      if (orderedBuffer.length === 0) return;
+      const items = orderedBuffer.splice(0, orderedBuffer.length);
 
       batch(() => {
-        for (const [event, payloads] of entries) {
-          const actionCreator = eventMap[event];
-          if (!actionCreator) continue;
-          if (batchMode === 'array') {
-            store.dispatch(actionCreator(payloads));
-          } else {
-            for (const p of payloads) {
-              store.dispatch(actionCreator(p));
+        if (batchMode === 'array') {
+          const grouped = new Map<string, unknown[]>();
+          for (const { event, payload } of items) {
+            let list = grouped.get(event);
+            if (!list) {
+              list = [];
+              grouped.set(event, list);
             }
+            list.push(payload);
+          }
+          for (const [event, payloads] of grouped) {
+            const actionCreator = eventMap[event];
+            if (actionCreator) store.dispatch(actionCreator(payloads));
+          }
+        } else {
+          for (const { event, payload } of items) {
+            const actionCreator = eventMap[event];
+            if (actionCreator) store.dispatch(actionCreator(payload));
           }
         }
       });
@@ -270,15 +306,9 @@ export class WebSocketClient {
           store.dispatch(actionCreator(payload));
           return;
         }
-        let list = buffer.get(event);
-        if (!list) {
-          list = [];
-          buffer.set(event, list);
-        }
-        list.push(payload);
-        bufferedCount++;
+        orderedBuffer.push({ event, payload });
 
-        if (bufferedCount >= maxBatchSize) {
+        if (orderedBuffer.length >= maxBatchSize) {
           flush();
         } else if (timer === null) {
           timer = setTimeout(flush, batchMs);
@@ -292,8 +322,7 @@ export class WebSocketClient {
         clearTimeout(timer);
         timer = null;
       }
-      buffer.clear();
-      bufferedCount = 0;
+      orderedBuffer.length = 0;
       unsubs.forEach(fn => fn());
     };
   }
@@ -338,7 +367,14 @@ export class WebSocketClient {
     }
 
     this.status.set(this.retryCount > 0 ? 'reconnecting' : 'connecting');
-    const ws = new WsCtor(this.url, this.options.protocols);
+    let ws: WebSocketLike;
+    try {
+      ws = new WsCtor(this.url, this.options.protocols);
+    } catch (err) {
+      this.lastError.set(err);
+      this.status.set('closed');
+      return;
+    }
     this.socket = ws;
 
     ws.addEventListener('open', () => {
@@ -380,7 +416,7 @@ export class WebSocketClient {
           try {
             const parsed = JSON.parse(text) as Partial<WsEnvelope>;
             if (parsed && typeof parsed.type === 'string') {
-              return { type: parsed.type, payload: parsed.payload, id: parsed.id };
+              return { type: parsed.type, payload: parsed.payload, id: parsed.id, error: parsed.error };
             }
             return null;
           } catch {
@@ -391,26 +427,43 @@ export class WebSocketClient {
       const envelope = deserialize(raw);
       if (!envelope) return;
 
+      const recvCtx = this.runMiddlewares({
+        direction: 'receive',
+        event: envelope.type,
+        payload: envelope.payload,
+      });
+
       recordDevToolsRequest({
         kind: 'ws',
         method: 'RECV',
-        url: `${this.url} [${envelope.type}]`,
-        response: envelope.payload,
+        url: `${this.url} [${recvCtx.event}]`,
+        response: recvCtx.payload,
       });
 
       if (envelope.id && this.pendingRpc.has(envelope.id)) {
         const pending = this.pendingRpc.get(envelope.id)!;
         clearTimeout(pending.timer);
         this.pendingRpc.delete(envelope.id);
-        pending.resolve(envelope.payload);
+        if (envelope.error !== undefined) {
+          pending.reject(envelope.error);
+        } else {
+          pending.resolve(recvCtx.payload);
+        }
         return;
       }
 
-      this.validatorHook?.('receive', envelope.type, envelope.payload);
-      const handlers = this.listeners.get(envelope.type);
+      if (this.validatorHook) {
+        try {
+          this.validatorHook('receive', recvCtx.event, recvCtx.payload);
+        } catch (err) {
+          this.lastError.set(err);
+          return;
+        }
+      }
+      const handlers = this.listeners.get(recvCtx.event);
       if (handlers) {
         for (const fn of Array.from(handlers)) {
-          fn(envelope.payload);
+          fn(recvCtx.payload);
         }
       }
     });
@@ -431,7 +484,11 @@ export class WebSocketClient {
       const allowReconnect = this.options.reconnect ?? true;
       const maxRetries = this.options.maxRetries ?? 10;
       if (allowReconnect && this.retryCount < maxRetries) {
-        const delay = (this.options.reconnectDelayMs ?? 500) * Math.pow(2, this.retryCount);
+        const baseDelay = this.options.reconnectDelayMs ?? 500;
+        const maxDelay = this.options.maxReconnectDelayMs ?? 30_000;
+        const expDelay = Math.min(maxDelay, baseDelay * Math.pow(2, this.retryCount));
+        const jitter = expDelay * 0.2 * Math.random();
+        const delay = Math.round(expDelay + jitter);
         this.retryCount++;
         this.status.set('reconnecting');
         this.reconnectTimer = setTimeout(() => this.openSocket(), delay);

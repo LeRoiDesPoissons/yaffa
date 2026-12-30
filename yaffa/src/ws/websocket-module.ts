@@ -151,7 +151,14 @@ export class ScopedWebSocketClient<Prefix extends string = string> {
     const prefixed: Record<string, (payload: any) => any> = {};
     for (const [event, creator] of Object.entries(eventMap)) {
       if (creator) {
-        prefixed[`${this.channelPrefix}${event}`] = creator;
+        prefixed[`${this.channelPrefix}${event}`] = (rawPayload: unknown) => {
+          const ctx = runWsMiddlewares(this.middlewares, {
+            direction: 'receive',
+            event: `${this.channelPrefix}${event}`,
+            payload: rawPayload,
+          });
+          return creator(ctx.payload);
+        };
       }
     }
     return this.parent.bindStore(store, prefixed, options);
@@ -177,8 +184,11 @@ export class WebSocketModule {
         {
           provide: WebSocketClient,
           useFactory: () => {
-            const { url, schema, schemaUrl, schemaMode, autoConnect, middlewares: _mws, ...connectOpts } = config;
+            const { url, schema, schemaUrl, schemaMode, autoConnect, middlewares, ...connectOpts } = config;
             const client = new WebSocketClient();
+            if (middlewares && middlewares.length > 0) {
+              client.useMiddleware(...middlewares);
+            }
             if (schema) {
               client.setSchemaValidator(createWsSchemaValidator(schema, schemaMode ?? 'strict'));
             } else if (schemaUrl && typeof fetch !== 'undefined') {
@@ -216,16 +226,7 @@ export class WebSocketModule {
           provide: provideToken,
           useFactory: () => {
             const rootClient = Injector.resolve(WebSocketClient);
-            let rootMiddlewares: WsMiddleware<any, any>[] = [];
-            try {
-              rootMiddlewares = Injector.resolve(WS_MODULE_CONFIG).middlewares ?? [];
-            } catch {
-              // No root WS_MODULE_CONFIG registered
-            }
-            return new ScopedWebSocketClient(rootClient, config.channel, [
-              ...rootMiddlewares,
-              ...(config.middlewares ?? []),
-            ]);
+            return new ScopedWebSocketClient(rootClient, config.channel, config.middlewares ?? []);
           },
         },
       ],

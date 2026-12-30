@@ -117,6 +117,15 @@ export class ScopedHttpClient<Prefix extends string = string> {
       params: options?.params,
       timeoutMs: options?.timeoutMs,
       signal: options?.signal,
+      credentials: options?.credentials,
+      retry: options?.retry,
+      cacheKey: options?.cacheKey,
+      cacheTtlMs: options?.cacheTtlMs,
+      forceRefresh: options?.forceRefresh,
+      staleWhileRevalidate: options?.staleWhileRevalidate,
+      onUploadProgress: options?.onUploadProgress,
+      onDownloadProgress: options?.onDownloadProgress,
+      responseType: options?.responseType,
     };
     for (const mw of this.middlewares) {
       cfg = await mw(cfg);
@@ -130,6 +139,15 @@ export class ScopedHttpClient<Prefix extends string = string> {
         params: cfg.params,
         timeoutMs: cfg.timeoutMs,
         signal: cfg.signal,
+        credentials: cfg.credentials,
+        retry: cfg.retry,
+        cacheKey: cfg.cacheKey,
+        cacheTtlMs: cfg.cacheTtlMs,
+        forceRefresh: cfg.forceRefresh,
+        staleWhileRevalidate: cfg.staleWhileRevalidate,
+        onUploadProgress: cfg.onUploadProgress,
+        onDownloadProgress: cfg.onDownloadProgress,
+        responseType: cfg.responseType,
       },
     };
   }

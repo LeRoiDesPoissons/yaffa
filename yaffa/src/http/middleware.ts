@@ -100,19 +100,35 @@ export function bearerAuth(
   };
 }
 
+function encodeBase64Utf8(str: string): string {
+  if (typeof TextEncoder !== 'undefined' && typeof btoa === 'function') {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+  return Buffer.from(str, 'utf-8').toString('base64');
+}
+
+function decodeBase64Utf8(b64: string): string {
+  if (typeof TextDecoder !== 'undefined' && typeof atob === 'function') {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  return Buffer.from(b64, 'base64').toString('utf-8');
+}
+
 /**
- * Attaches an `Authorization: Basic <base64>` header to outgoing HTTP requests.
+ * Attaches an `Authorization: Basic <base64>` header to outgoing HTTP requests (UTF-8 safe).
  */
 export function basicAuth(
   username: string,
   password: string,
   options: { allowedOrigins?: string[] } = {}
 ): HttpMiddleware {
-  const raw = `${username}:${password}`;
-  const encoded =
-    typeof btoa === 'function'
-      ? btoa(raw)
-      : Buffer.from(raw, 'utf-8').toString('base64');
+  const encoded = encodeBase64Utf8(`${username}:${password}`);
   return config => {
     if (!isAllowedOrigin(config.url, options.allowedOrigins)) return config;
     return {
@@ -193,13 +209,21 @@ export function refreshAuthInterceptor(options: {
   refreshToken: () => Promise<string | null | undefined>;
   headerName?: string;
   tokenPrefix?: string;
-}): (response: Response) => Promise<Response> {
+}): (
+  response: Response,
+  config?: HttpRequestConfig,
+  retry?: (overrideHeaders?: Record<string, string>) => Promise<Response>
+) => Promise<Response> {
   const headerName = options.headerName ?? 'Authorization';
   const tokenPrefix = options.tokenPrefix ?? 'Bearer ';
   let pendingRefresh: Promise<string | null | undefined> | null = null;
 
-  return async (response: Response): Promise<Response> => {
-    if (response.status !== 401 || !response.url) return response;
+  return async (
+    response: Response,
+    _config?: HttpRequestConfig,
+    retry?: (overrideHeaders?: Record<string, string>) => Promise<Response>
+  ): Promise<Response> => {
+    if (response.status !== 401 || (!response.url && !retry)) return response;
 
     if (!pendingRefresh) {
       pendingRefresh = options.refreshToken().finally(() => {
@@ -210,17 +234,18 @@ export function refreshAuthInterceptor(options: {
     const newToken = await pendingRefresh;
     if (!newToken) return response;
 
-    return fetch(response.url, {
-      headers: {
-        [headerName]: `${tokenPrefix}${newToken}`,
-      },
-    });
+    const authHeaders = { [headerName]: `${tokenPrefix}${newToken}` };
+    if (retry) {
+      return retry(authHeaders);
+    }
+
+    return fetch(response.url, { headers: authHeaders });
   };
 }
 
 
 /**
- * Decodes the JSON payload of a JWT without verifying its signature (client-side inspection only).
+ * Decodes the JSON payload of a JWT without verifying its signature (client-side inspection only, UTF-8 safe).
  */
 export function decodeJwtPayload<T extends Record<string, unknown> = Record<string, unknown>>(
   token: string
@@ -230,10 +255,7 @@ export function decodeJwtPayload<T extends Record<string, unknown> = Record<stri
     if (parts.length < 2) return null;
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    const json =
-      typeof atob === 'function'
-        ? atob(padded)
-        : Buffer.from(padded, 'base64').toString('utf-8');
+    const json = decodeBase64Utf8(padded);
     return JSON.parse(json) as T;
   } catch {
     return null;
@@ -281,7 +303,15 @@ export function jwtAuth(options: {
           pendingRefresh = null;
         });
       }
-      token = (await pendingRefresh) ?? token;
+      const refreshed = await pendingRefresh;
+      token = refreshed ?? null;
+      if (token && options.storageKey && typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(options.storageKey, token);
+        } catch {
+          // Ignore storage quota/security errors
+        }
+      }
     }
 
     if (!token) return config;
@@ -304,15 +334,24 @@ export function oauth2Auth(options: {
   refreshAccessToken: () => Promise<string | null | undefined>;
   onAuthFailure?: () => void;
   headerName?: string;
+  allowedOrigins?: string[];
 }) {
   const headerName = options.headerName ?? 'Authorization';
-  const requestMiddleware = bearerAuth(options.getAccessToken);
+  const requestMiddleware = bearerAuth(options.getAccessToken, {
+    headerName,
+    allowedOrigins: options.allowedOrigins,
+  });
   const responseMiddleware = refreshAuthInterceptor({
     headerName,
     refreshToken: async () => {
-      const next = await options.refreshAccessToken();
-      if (!next) options.onAuthFailure?.();
-      return next;
+      try {
+        const next = await options.refreshAccessToken();
+        if (!next) options.onAuthFailure?.();
+        return next;
+      } catch (err) {
+        options.onAuthFailure?.();
+        throw err;
+      }
     },
   });
   return { requestMiddleware, responseMiddleware };

@@ -5,6 +5,8 @@ export interface WsEnvelope<T = unknown> {
   payload: T;
   /** Optional correlation ID used by `WebSocketClient.request()` RPC calls. */
   id?: string;
+  /** Optional RPC error payload returned by the server for a correlated `request()`. */
+  error?: unknown;
 }
 
 export interface WebSocketLike {
@@ -25,6 +27,8 @@ export interface WebSocketConnectOptions {
   maxRetries?: number;
   /** Initial reconnect delay in milliseconds (defaults to `500`). */
   reconnectDelayMs?: number;
+  /** Maximum reconnect delay cap in milliseconds (defaults to `30_000`). */
+  maxReconnectDelayMs?: number;
   /** Optional heartbeat ping interval in milliseconds. */
   heartbeatIntervalMs?: number;
   /** Maximum number of outbound messages to queue while disconnected (oldest dropped when exceeded; defaults to `100`). */

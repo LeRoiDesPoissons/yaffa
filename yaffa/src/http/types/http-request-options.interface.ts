@@ -60,4 +60,9 @@ export interface HttpRequestOptions {
    * Overrides the default configured on `HttpModule.forRoot()` / `HttpClient.configure()`.
    */
   credentials?: RequestCredentials;
+  /**
+   * Response body parsing mode (defaults to automatic JSON/text based on `Content-Type`).
+   * Use `'blob'` or `'arraybuffer'` for binary downloads.
+   */
+  responseType?: 'json' | 'text' | 'blob' | 'arraybuffer';
 }

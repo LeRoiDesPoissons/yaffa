@@ -39,14 +39,21 @@ export class ApiSchemaValidationError extends Error {
   }
 }
 
-export function resolveSchemaRef(schema: JsonSchema, doc: OpenApiDocument): JsonSchema {
+export function resolveSchemaRef(
+  schema: JsonSchema,
+  doc: OpenApiDocument,
+  visited = new Set<string>()
+): JsonSchema {
   if (!schema.$ref) return schema;
+  if (visited.has(schema.$ref)) return schema;
   const prefix = '#/components/schemas/';
   if (schema.$ref.startsWith(prefix)) {
     const name = schema.$ref.slice(prefix.length);
     const schemas = doc.components?.schemas;
     if (schemas && Object.prototype.hasOwnProperty.call(schemas, name)) {
-      return resolveSchemaRef(schemas[name], doc);
+      const nextVisited = new Set(visited);
+      nextVisited.add(schema.$ref);
+      return resolveSchemaRef(schemas[name], doc, nextVisited);
     }
   }
   return schema;
@@ -60,8 +67,13 @@ export function validateAgainstJsonSchema(
   value: unknown,
   rawSchema: JsonSchema,
   doc: OpenApiDocument,
-  fieldPath = '$'
+  fieldPath = '$',
+  visited = new Set<string>()
 ): string[] {
+  if (rawSchema.$ref) {
+    if (visited.has(rawSchema.$ref)) return [];
+    visited = new Set(visited).add(rawSchema.$ref);
+  }
   const schema = resolveSchemaRef(rawSchema, doc);
   const issues: string[] = [];
 
@@ -88,7 +100,7 @@ export function validateAgainstJsonSchema(
       issues.push(`${fieldPath}: expected array, received ${typeof value}`);
     } else if (schema.items) {
       value.forEach((item, idx) => {
-        issues.push(...validateAgainstJsonSchema(item, schema.items!, doc, `${fieldPath}[${idx}]`));
+        issues.push(...validateAgainstJsonSchema(item, schema.items!, doc, `${fieldPath}[${idx}]`, visited));
       });
     }
   } else if (schema.type === 'object' || schema.properties) {
@@ -104,7 +116,7 @@ export function validateAgainstJsonSchema(
       if (schema.properties) {
         for (const [k, propSchema] of Object.entries(schema.properties)) {
           if (Object.prototype.hasOwnProperty.call(rec, k) && rec[k] !== undefined) {
-            issues.push(...validateAgainstJsonSchema(rec[k], propSchema, doc, `${fieldPath}.${k}`));
+            issues.push(...validateAgainstJsonSchema(rec[k], propSchema, doc, `${fieldPath}.${k}`, visited));
           }
         }
       }
@@ -114,27 +126,51 @@ export function validateAgainstJsonSchema(
   return issues;
 }
 
+const compiledPathCache = new WeakMap<object, Array<{ pattern: string; regex: RegExp; item: OpenApiDocument['paths'][string] }>>();
+
 export function matchOpenApiPath(
   requestUrl: string,
   paths: OpenApiDocument['paths']
 ): { pattern: string; item: OpenApiDocument['paths'][string] } | null {
+  if (!paths || typeof paths !== 'object') return null;
   const cleanPath = requestUrl.split('?')[0].split('#')[0];
-  const normalized = cleanPath.startsWith('http')
-    ? new URL(cleanPath).pathname
-    : cleanPath;
+  let normalized = cleanPath;
+  if (/^https?:\/\//i.test(cleanPath)) {
+    try {
+      normalized = new URL(cleanPath).pathname;
+    } catch {
+      normalized = cleanPath;
+    }
+  }
 
-  for (const [pattern, item] of Object.entries(paths)) {
-    const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regexStr = '^' + escaped.replace(/\\\{[^}]+\\\}/g, '[^/]+') + '/?$';
-    if (new RegExp(regexStr).test(normalized)) {
-      return { pattern, item };
+  let compiled = compiledPathCache.get(paths);
+  if (!compiled) {
+    compiled = Object.entries(paths).map(([pattern, item]) => {
+      const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regexStr = '^' + escaped.replace(/\\\{[^}]+\\\}/g, '[^/]+') + '/?$';
+      return { pattern, regex: new RegExp(regexStr), item };
+    });
+    compiledPathCache.set(paths, compiled);
+  }
+
+  for (const entry of compiled) {
+    if (entry.regex.test(normalized)) {
+      return { pattern: entry.pattern, item: entry.item };
     }
   }
   return null;
 }
 
-function jsonSchemaToTs(rawSchema: JsonSchema | undefined, doc: OpenApiDocument): string {
+function jsonSchemaToTs(
+  rawSchema: JsonSchema | undefined,
+  doc: OpenApiDocument,
+  visited = new Set<string>()
+): string {
   if (!rawSchema) return 'unknown';
+  if (rawSchema.$ref) {
+    if (visited.has(rawSchema.$ref)) return 'unknown';
+    visited = new Set(visited).add(rawSchema.$ref);
+  }
   const schema = resolveSchemaRef(rawSchema, doc);
   const nullable = schema.nullable ? ' | null' : '';
 
@@ -146,41 +182,55 @@ function jsonSchemaToTs(rawSchema: JsonSchema | undefined, doc: OpenApiDocument)
   if (schema.type === 'boolean') return `boolean${nullable}`;
   if (schema.type === 'null') return 'null';
   if (schema.type === 'array') {
-    return `Array<${jsonSchemaToTs(schema.items, doc)}>${nullable}`;
+    return `Array<${jsonSchemaToTs(schema.items, doc, visited)}>${nullable}`;
   }
   if (schema.type === 'object' || schema.properties) {
     const props = schema.properties ?? {};
     const requiredSet = new Set(schema.required ?? []);
     const entries = Object.entries(props).map(([k, s]) => {
       const opt = requiredSet.has(k) ? '' : '?';
-      return `${JSON.stringify(k)}${opt}: ${jsonSchemaToTs(s, doc)}`;
+      return `${JSON.stringify(k)}${opt}: ${jsonSchemaToTs(s, doc, visited)}`;
     });
     return `{ ${entries.join('; ')} }${nullable}`;
   }
   return 'unknown';
 }
 
+function escapeTemplateLiteral(str: string): string {
+  return str.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+}
+
 /**
  * Generates `src/yaffa-api.d.ts` from an OpenAPI 3.x JSON document,
- * augmenting `YaffaApiRegistry` (HTTP) and `YaffaWsRegistry` (`x-yaffa-ws`).
+ * augmenting `YaffaApiRegistry` (HTTP), `YaffaWsRegistry` (`x-yaffa-ws`), and `YaffaApiRoutes`.
  */
 export function generateApiTypesFromOpenApi(doc: OpenApiDocument): string {
   const httpLines: string[] = [];
   const routeLines: string[] = [];
   for (const [routePath, methods] of Object.entries(doc.paths || {})) {
-    const tsPath = routePath.replace(/\{[^}]+\}/g, '${string}');
-    const pathKey = tsPath.includes('${string}') ? `\`${tsPath}\`` : JSON.stringify(routePath);
+    const hasParam = /\{[^}]+\}/.test(routePath);
+    const safePath = escapeTemplateLiteral(routePath);
+    const tsTemplatePath = safePath.replace(/\{[^}]+\}/g, '${string}');
     const methodEntries: string[] = [];
     for (const [method, op] of Object.entries(methods || {})) {
       if (!op) continue;
+      const upper = method.toUpperCase();
       const reqSchema = op.requestBody?.content?.['application/json']?.schema;
       const okResp = op.responses?.['200'] ?? op.responses?.['201'] ?? op.responses?.['204'];
       const resSchema = okResp?.content?.['application/json']?.schema;
-      httpLines.push(
-        `    [${JSON.stringify(`${method.toUpperCase()} `)} + ${pathKey}]: { body: ${jsonSchemaToTs(reqSchema, doc)}; response: ${jsonSchemaToTs(resSchema, doc)} };`
-      );
+      const bodyTs = jsonSchemaToTs(reqSchema, doc);
+      const resTs = jsonSchemaToTs(resSchema, doc);
+      if (hasParam) {
+        httpLines.push(
+          `    [key: \`${escapeTemplateLiteral(upper)} ${tsTemplatePath}\`]: { body: ${bodyTs}; response: ${resTs} };`
+        );
+      } else {
+        httpLines.push(
+          `    ${JSON.stringify(`${upper} ${routePath}`)}: { body: ${bodyTs}; response: ${resTs} };`
+        );
+      }
       methodEntries.push(
-        `${method.toLowerCase()}: { body: ${jsonSchemaToTs(reqSchema, doc)}; response: ${jsonSchemaToTs(resSchema, doc)} }`
+        `${JSON.stringify(method.toLowerCase())}: { body: ${bodyTs}; response: ${resTs} }`
       );
     }
     if (methodEntries.length > 0) {

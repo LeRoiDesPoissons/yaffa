@@ -313,12 +313,10 @@ describe('HttpModule.forRoot & WebSocketModule.forRoot with path/channel scoping
     const chatWs = Injector.resolve(CHAT_WS);
     createdSocket!.emit('open');
     chatWs.send('message', { text: 'hello' });
-    expect(createdSocket!.sent).toContain(
-      JSON.stringify({
-        type: 'chat:message',
-        payload: { text: 'hello', token: 'ws-jwt', apiKey: 'ws-feature-key' },
-      })
-    );
+    expect(JSON.parse(createdSocket!.sent[0])).toEqual({
+      type: 'chat:message',
+      payload: { text: 'hello', token: 'ws-jwt', apiKey: 'ws-feature-key' },
+    });
 
     vi.unstubAllGlobals();
   });
