@@ -7,7 +7,7 @@ import { DIContainer, Injector } from "../di";
 import type { Provider, ProviderToken } from "../di/types";
 import { hmrRegistry } from "./hmr";
 import { recordRender } from "../devtools/profiler";
-import { cleanupSubscriber, notifySubscribers, reactiveContext, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
+import { cleanupSubscriber, notifySubscribers, reactiveContext, setSubscribersEmptyHook, Subscriber, trackSubscriber } from "../reactivity/reactive-context";
 import { effect } from "../reactivity/effect";
 import { resource } from "../reactivity/resource";
 import type { ResourceState } from "../reactivity/types";
@@ -16,6 +16,8 @@ import { KeyedPoolEntry, OnMount, OnUnmount, OnChanges, SimpleChange } from "./t
 import type { HostBindingEntry } from "./decorators/reflect.decorator";
 
 const IS_REACTIVE_PROXY = Symbol('yaffa.isReactiveProxy');
+const NON_REACTIVE_MARKER = Symbol.for('yaffa.nonReactive');
+const ITERATE_KEY = Symbol('yaffa.iterate');
 const SafeHTMLElement = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
 
 const parentInjectorStack: DIContainer[] = [];
@@ -31,6 +33,7 @@ interface ComponentInternal extends BaseComponent {
 
 function isNonReactiveObject(val: object): boolean {
   if (IS_REACTIVE_PROXY in val) return true;
+  if (NON_REACTIVE_MARKER in val) return true;
   if (Object.isFrozen(val)) return true;
   if (
     val instanceof Emitter ||
@@ -48,6 +51,7 @@ function isNonReactiveObject(val: object): boolean {
   ) {
     return true;
   }
+  if (typeof WebSocket !== 'undefined' && val instanceof WebSocket) return true;
   if (typeof URL !== 'undefined' && val instanceof URL) return true;
   if (typeof URLSearchParams !== 'undefined' && val instanceof URLSearchParams) return true;
   if (typeof FormData !== 'undefined' && val instanceof FormData) return true;
@@ -60,6 +64,10 @@ function isNonReactiveObject(val: object): boolean {
   if ('controls' in rec && typeof rec.markAllAsTouched === 'function') return true;
   if (typeof rec.getState === 'function' && typeof rec.dispatch === 'function') return true;
   if (typeof rec.request === 'function' && typeof rec.invalidateCache === 'function') return true;
+  if (typeof rec.get === 'function' && typeof rec.post === 'function' && typeof rec.scope === 'function') return true;
+  if (typeof rec.send === 'function' && typeof rec.on === 'function' && typeof rec.scope === 'function') return true;
+  if (typeof rec.navigate === 'function' && typeof rec.registerOutlet === 'function') return true;
+  if (typeof rec.getParam === 'function' && typeof rec.getQuery === 'function') return true;
 
   return false;
 }
@@ -117,6 +125,9 @@ function createReactive<T extends object>(
     if (!subs) {
       subs = new Set();
       propSubscribers.set(prop, subs);
+      setSubscribersEmptyHook(subs, () => {
+        propSubscribers.delete(prop);
+      });
     }
     trackSubscriber(subs);
   };
@@ -131,7 +142,12 @@ function createReactive<T extends object>(
   const proxy = new Proxy(target, {
     has(obj, prop) {
       if (prop === IS_REACTIVE_PROXY) return true;
+      track(prop);
       return Reflect.has(obj, prop);
+    },
+    ownKeys(obj) {
+      track(ITERATE_KEY);
+      return Reflect.ownKeys(obj);
     },
     get(obj, prop, receiver) {
       if (prop === IS_REACTIVE_PROXY) return true;
@@ -163,7 +179,7 @@ function createReactive<T extends object>(
         if (cached && (cached as unknown as { __raw?: Function }).__raw === val) return cached;
         if (!found) found = findPropertyDescriptor(obj, prop);
         const bindTarget =
-          found && isNativeDomOwner(found.owner) && !(prop in BaseComponent.prototype)
+          found && isNativeDomOwner(found.owner) && !Object.prototype.hasOwnProperty.call(BaseComponent.prototype, prop)
             ? obj
             : proxy;
         const bound = val.bind(bindTarget) as Function & { __raw?: Function };
@@ -173,19 +189,35 @@ function createReactive<T extends object>(
       }
 
       if (typeof val === 'object' && val !== null && !isNonReactiveObject(val)) {
+        const ownDesc = Object.getOwnPropertyDescriptor(obj, prop);
+        if (ownDesc && !ownDesc.configurable && !ownDesc.writable) {
+          return val;
+        }
         return createReactive(val, onMutate, undefined, cache).proxy;
       }
       return val;
     },
     set(obj, prop, value, receiver) {
+      const hadKey = Object.prototype.hasOwnProperty.call(obj, prop);
       const prevLen = Array.isArray(obj) ? obj.length : -1;
       const oldVal = Reflect.get(obj, prop, obj);
       const isHostInputProp =
         isHostElement &&
         typeof prop === 'string' &&
         Boolean((obj as unknown as ComponentInternal).__inputProps?.has(prop));
-      const result = Reflect.set(obj, prop, value, isHostElement ? obj : receiver);
+
+      let setReceiver: unknown = receiver;
+      if (isHostElement) {
+        const found = findPropertyDescriptor(obj, prop);
+        if (found && isNativeDomOwner(found.owner)) {
+          setReceiver = obj;
+        }
+      }
+      const result = Reflect.set(obj, prop, value, setReceiver);
       boundMethods.delete(prop);
+      if (!hadKey && result) {
+        trigger(ITERATE_KEY);
+      }
       if (!Object.is(oldVal, value)) {
         if (onPropChange && typeof prop === 'string' && !isHostInputProp) {
           onPropChange(prop, value, oldVal);
@@ -215,6 +247,7 @@ function createReactive<T extends object>(
           onPropChange(prop, undefined, oldVal);
         }
         trigger(prop);
+        trigger(ITERATE_KEY);
         if (Array.isArray(obj) && obj.length !== prevLen) {
           trigger('length');
         }
@@ -517,7 +550,7 @@ export abstract class BaseComponent extends SafeHTMLElement {
 
     // Auto-connect any injected Store instances on mount (auto-disconnects on unmount via __registerCleanup)
     for (const key of Object.keys(this)) {
-      if (key.startsWith('_')) continue;
+      if (key.startsWith('__')) continue;
       const val = (this as unknown as Record<string, unknown>)[key];
       if (val && typeof val === 'object') {
         const rec = val as Record<string, unknown>;
@@ -656,6 +689,8 @@ export abstract class BaseComponent extends SafeHTMLElement {
   private __runReactiveUpdate() {
     cleanupSubscriber(this.__triggerUpdate);
     const start = typeof performance !== 'undefined' ? performance.now() : 0;
+    const activeInj = this.__injector ?? this.__findParentInjector();
+    parentInjectorStack.push(activeInj);
     try {
       reactiveContext.runWith(this.__triggerUpdate, () => {
         this.__applyHostBindings();
@@ -666,6 +701,8 @@ export abstract class BaseComponent extends SafeHTMLElement {
       }
     } catch (err) {
       this.__dispatchComponentError(err);
+    } finally {
+      parentInjectorStack.pop();
     }
   }
 

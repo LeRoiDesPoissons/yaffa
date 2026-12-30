@@ -40,8 +40,8 @@ export function Model() {
             this.dispatchEvent(
               new CustomEvent(eventName, {
                 detail: val,
-                bubbles: true,
-                composed: true
+                bubbles: false,
+                composed: false
               })
             );
           }

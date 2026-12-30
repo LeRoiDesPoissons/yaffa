@@ -48,7 +48,12 @@ export function toSignal<T, R = T>(
   const target = component as { __registerCleanup?: (fn: () => void) => void } | null | undefined;
   target?.__registerCleanup?.(cleanup);
 
-  const readonlySignal = signal as unknown as ReadonlyRef<R> & { dispose: () => void };
-  readonlySignal.dispose = cleanup;
-  return readonlySignal;
+  const read = (() => signal()) as ReadonlyRef<R> & { dispose: () => void };
+  Object.defineProperty(read, 'value', {
+    get: () => signal(),
+    enumerable: true,
+  });
+  read.peek = () => signal.peek();
+  read.dispose = cleanup;
+  return read;
 }

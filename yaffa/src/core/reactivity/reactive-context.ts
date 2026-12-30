@@ -7,7 +7,14 @@ const subscriberStack: Array<Subscriber | undefined> = [];
 const emptyHooks = new WeakMap<Set<Subscriber>, () => void>();
 
 let batchDepth = 0;
+const pendingDerivedChecks = new Set<() => void>();
 const pendingEffects = new Set<Subscriber>();
+
+export function scheduleDerivedCheck(check: () => void): void {
+  batch(() => {
+    pendingDerivedChecks.add(check);
+  });
+}
 
 export function setSubscribersEmptyHook(subscribers: Set<Subscriber>, onEmpty: () => void): void {
   emptyHooks.set(subscribers, onEmpty);
@@ -54,28 +61,51 @@ export function batch<T>(fn: () => T): T {
     return fn();
   } finally {
     batchDepth--;
-    if (batchDepth === 0 && pendingEffects.size > 0) {
+    if (batchDepth === 0 && (pendingDerivedChecks.size > 0 || pendingEffects.size > 0)) {
+      batchDepth++;
       let guard = 0;
       let firstError: unknown;
       let hasError = false;
-      while (pendingEffects.size > 0 && guard < 100) {
-        guard++;
-        const toRun = Array.from(pendingEffects);
-        pendingEffects.clear();
-        for (const sub of toRun) {
-          try {
-            sub();
-          } catch (err) {
-            if (!hasError) {
-              hasError = true;
-              firstError = err;
+      try {
+        while ((pendingDerivedChecks.size > 0 || pendingEffects.size > 0) && guard < 100) {
+          guard++;
+          if (pendingDerivedChecks.size > 0) {
+            const checks = Array.from(pendingDerivedChecks);
+            pendingDerivedChecks.clear();
+            for (const check of checks) {
+              try {
+                check();
+              } catch (err) {
+                if (!hasError) {
+                  hasError = true;
+                  firstError = err;
+                }
+              }
+            }
+            if (pendingDerivedChecks.size > 0) continue;
+          }
+          if (pendingEffects.size > 0) {
+            const toRun = Array.from(pendingEffects);
+            pendingEffects.clear();
+            for (const sub of toRun) {
+              try {
+                sub();
+              } catch (err) {
+                if (!hasError) {
+                  hasError = true;
+                  firstError = err;
+                }
+              }
             }
           }
         }
-      }
-      if (pendingEffects.size > 0) {
-        console.error('[yaffa/reactivity] Infinite reactive loop detected in batch(); discarding pending effects.');
-        pendingEffects.clear();
+        if (pendingDerivedChecks.size > 0 || pendingEffects.size > 0) {
+          console.error('[yaffa/reactivity] Infinite reactive loop detected in batch(); discarding pending effects.');
+          pendingDerivedChecks.clear();
+          pendingEffects.clear();
+        }
+      } finally {
+        batchDepth--;
       }
       if (hasError) throw firstError;
     }

@@ -53,6 +53,21 @@ export function __reconcileList<T>(
 
   if (hasDuplicates) {
     console.warn(`[yaffa/for] Duplicate key detected in *for loop (${poolId}). Ensure trackBy returns unique keys.`);
+    const byRaw = dupKeyTables.get(pool);
+    if (byRaw) {
+      for (const [rawKey, byOcc] of byRaw.entries()) {
+        const currentCount = seenCounts.get(rawKey) ?? 0;
+        if (currentCount <= 1) {
+          byRaw.delete(rawKey);
+        } else {
+          for (const occ of byOcc.keys()) {
+            if (occ >= currentCount) byOcc.delete(occ);
+          }
+        }
+      }
+    }
+  } else {
+    dupKeyTables.delete(pool);
   }
 
   const nextKeys = new Set(keys);

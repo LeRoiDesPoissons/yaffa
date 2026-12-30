@@ -256,12 +256,14 @@ export class YaffaDevToolsOverlayElement extends SafeHTMLElement {
                       ? input.value === 'true'
                       : input.value;
                 proxy[key] = nextVal;
+                const proxyRef = typeof WeakRef !== 'undefined' ? new WeakRef(proxy) : null;
                 recordDevToolsEvent({
                   type: 'component',
                   label: `<${tag}>.${key}`,
                   detail: { tag, key, prev: prevVal, next: nextVal },
                   restore: () => {
-                    proxy[key] = nextVal;
+                    const target = proxyRef ? proxyRef.deref() : proxy;
+                    if (target) target[key] = nextVal;
                   },
                 });
               });
@@ -387,10 +389,6 @@ export class YaffaDevToolsOverlayElement extends SafeHTMLElement {
   }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get('devtools-overlay')) {
-  customElements.define('devtools-overlay', YaffaDevToolsOverlayElement);
-}
-
 /**
  * Configures and optionally mounts the in-page `<devtools-overlay>` in development.
  * **Never** mounts in production (`NODE_ENV === 'production'` or `import.meta.env.PROD === true`).
@@ -405,6 +403,10 @@ export function mountDevToolsOverlay(config: DevToolsConfig = {}): YaffaDevTools
   if (isProductionEnvironment(config.isProduction) || config.enabled === false) {
     existing?.remove();
     return null;
+  }
+
+  if (typeof customElements !== 'undefined' && !customElements.get('devtools-overlay')) {
+    customElements.define('devtools-overlay', YaffaDevToolsOverlayElement);
   }
 
   const el = existing ?? (document.createElement('devtools-overlay') as YaffaDevToolsOverlayElement);

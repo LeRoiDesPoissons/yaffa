@@ -2,6 +2,7 @@ import {
   cleanupSubscriber,
   notifySubscribers,
   reactiveContext,
+  scheduleDerivedCheck,
   setSubscribersEmptyHook,
   Subscriber,
   trackSubscriber
@@ -19,18 +20,45 @@ import { ReadonlyRef } from "./types";
  */
 export function derived<T>(compute: () => T): ReadonlyRef<T> {
   let cachedValue: T;
+  let lastNotifiedValue: T;
   let hasValue = false;
   let dirty = true;
   const subscribers = new Set<Subscriber>();
+
+  const evaluate = (): T => {
+    if (dirty) {
+      cleanupSubscriber(onDependencyChange);
+      cachedValue = reactiveContext.runWith(onDependencyChange, compute);
+      if (!hasValue) {
+        hasValue = true;
+        lastNotifiedValue = cachedValue;
+      }
+      dirty = false;
+    }
+    return cachedValue;
+  };
+
+  const checkAndPropagate = () => {
+    if (subscribers.size === 0) return;
+    const next = evaluate();
+    if (!Object.is(lastNotifiedValue, next)) {
+      lastNotifiedValue = next;
+      notifySubscribers(subscribers);
+    }
+  };
 
   const onDependencyChange: Subscriber = () => {
     if (dirty) return;
     dirty = true;
     cleanupSubscriber(onDependencyChange);
     if (subscribers.size === 0) return;
-    // Mark all downstream derived nodes dirty first, and queue effects to pull fresh values
-    // after the entire batch/graph has been invalidated (prevents diamond glitches).
-    notifySubscribers(subscribers);
+    if (hasValue) {
+      // Defer equality verification until the current batch settles (prevents diamond glitches
+      // and avoids redundant downstream effect/component re-runs when the value is unchanged).
+      scheduleDerivedCheck(checkAndPropagate);
+    } else {
+      notifySubscribers(subscribers);
+    }
   };
   onDependencyChange.deps = new Set();
   onDependencyChange.isDerived = true;
@@ -39,16 +67,6 @@ export function derived<T>(compute: () => T): ReadonlyRef<T> {
     cleanupSubscriber(onDependencyChange);
     dirty = true;
   });
-
-  const evaluate = (): T => {
-    if (dirty) {
-      cleanupSubscriber(onDependencyChange);
-      cachedValue = reactiveContext.runWith(onDependencyChange, compute);
-      hasValue = true;
-      dirty = false;
-    }
-    return cachedValue;
-  };
 
   const read = (() => {
     trackSubscriber(subscribers);

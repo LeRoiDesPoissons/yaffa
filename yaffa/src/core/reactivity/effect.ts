@@ -43,6 +43,9 @@ export function effect(fn: () => void | (() => void)): () => void {
         cleanup = reactiveContext.runWith(runner, fn);
         guard++;
       } while (rerunPending && !disposed && guard < 100);
+      if (rerunPending && !disposed) {
+        console.error('[yaffa/reactivity] Infinite reactive loop detected in effect().');
+      }
     } finally {
       running = false;
     }

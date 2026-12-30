@@ -43,6 +43,14 @@ export class YaffaTooltipElement extends SafeHTMLElement {
     }
   }
 
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') this.onHide();
+  };
+
+  private onScroll = () => {
+    this.onHide();
+  };
+
   private onShow = () => {
     const content = this.text;
     if (!content || !this.isConnected || typeof document === 'undefined') return;
@@ -53,6 +61,10 @@ export class YaffaTooltipElement extends SafeHTMLElement {
       this.tipEl.style.cssText =
         'position:fixed;z-index:10001;pointer-events:none;padding:5px 9px;border-radius:5px;font-size:12px;background:#0f172a;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,0.2);font-family:system-ui,sans-serif;';
       document.body.appendChild(this.tipEl);
+      if (typeof window !== 'undefined') {
+        window.addEventListener('keydown', this.onKeyDown);
+        window.addEventListener('scroll', this.onScroll, true);
+      }
     }
     this.tipEl.textContent = content;
     const rect = this.getBoundingClientRect();
@@ -65,6 +77,10 @@ export class YaffaTooltipElement extends SafeHTMLElement {
     if (this.tipEl) {
       this.tipEl.remove();
       this.tipEl = null;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', this.onKeyDown);
+        window.removeEventListener('scroll', this.onScroll, true);
+      }
     }
   };
 
