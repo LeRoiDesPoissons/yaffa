@@ -44,8 +44,10 @@ export function resolveSchemaRef(schema: JsonSchema, doc: OpenApiDocument): Json
   const prefix = '#/components/schemas/';
   if (schema.$ref.startsWith(prefix)) {
     const name = schema.$ref.slice(prefix.length);
-    const resolved = doc.components?.schemas?.[name];
-    if (resolved) return resolveSchemaRef(resolved, doc);
+    const schemas = doc.components?.schemas;
+    if (schemas && Object.prototype.hasOwnProperty.call(schemas, name)) {
+      return resolveSchemaRef(schemas[name], doc);
+    }
   }
   return schema;
 }
@@ -95,13 +97,13 @@ export function validateAgainstJsonSchema(
     } else {
       const rec = value as Record<string, unknown>;
       for (const reqKey of schema.required ?? []) {
-        if (!(reqKey in rec) || rec[reqKey] === undefined) {
+        if (!Object.prototype.hasOwnProperty.call(rec, reqKey) || rec[reqKey] === undefined) {
           issues.push(`${fieldPath}.${reqKey}: missing required property`);
         }
       }
       if (schema.properties) {
         for (const [k, propSchema] of Object.entries(schema.properties)) {
-          if (k in rec && rec[k] !== undefined) {
+          if (Object.prototype.hasOwnProperty.call(rec, k) && rec[k] !== undefined) {
             issues.push(...validateAgainstJsonSchema(rec[k], propSchema, doc, `${fieldPath}.${k}`));
           }
         }

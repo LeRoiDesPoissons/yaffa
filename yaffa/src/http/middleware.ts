@@ -52,20 +52,49 @@ export function pipeMiddlewares(
   return middlewares;
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isAllowedOrigin(url: string, allowedOrigins?: string[]): boolean {
+  const trimmed = (url || '').trim();
+  if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('//')) {
+    return true;
+  }
+  try {
+    const base =
+      typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+        ? window.location.origin
+        : 'http://localhost';
+    const targetOrigin = new URL(trimmed, base).origin;
+    if (allowedOrigins && allowedOrigins.length > 0) {
+      return allowedOrigins.includes(targetOrigin);
+    }
+    if (typeof window !== 'undefined' && window.location?.origin && /^https?:/i.test(window.location.origin)) {
+      return targetOrigin === window.location.origin;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Attaches an `Authorization: Bearer <token>` header to outgoing HTTP requests.
+ * Only attaches on same-origin or explicitly allowed origins by default.
  */
 export function bearerAuth(
-  getToken: () => string | null | undefined | Promise<string | null | undefined>
+  getToken: () => string | null | undefined | Promise<string | null | undefined>,
+  options: { headerName?: string; allowedOrigins?: string[] } = {}
 ): HttpMiddleware {
+  const headerName = options.headerName ?? 'Authorization';
   return async config => {
+    if (!isAllowedOrigin(config.url, options.allowedOrigins)) return config;
     const token = await getToken();
     if (!token) return config;
     return {
       ...config,
       headers: {
         ...config.headers,
-        Authorization: `Bearer ${token}`,
+        [headerName]: `Bearer ${token}`,
       },
     };
   };
@@ -74,18 +103,26 @@ export function bearerAuth(
 /**
  * Attaches an `Authorization: Basic <base64>` header to outgoing HTTP requests.
  */
-export function basicAuth(username: string, password: string): HttpMiddleware {
+export function basicAuth(
+  username: string,
+  password: string,
+  options: { allowedOrigins?: string[] } = {}
+): HttpMiddleware {
+  const raw = `${username}:${password}`;
   const encoded =
     typeof btoa === 'function'
-      ? btoa(`${username}:${password}`)
-      : Buffer.from(`${username}:${password}`, 'utf-8').toString('base64');
-  return config => ({
-    ...config,
-    headers: {
-      ...config.headers,
-      Authorization: `Basic ${encoded}`,
-    },
-  });
+      ? btoa(raw)
+      : Buffer.from(raw, 'utf-8').toString('base64');
+  return config => {
+    if (!isAllowedOrigin(config.url, options.allowedOrigins)) return config;
+    return {
+      ...config,
+      headers: {
+        ...config.headers,
+        Authorization: `Basic ${encoded}`,
+      },
+    };
+  };
 }
 
 /**
@@ -93,9 +130,12 @@ export function basicAuth(username: string, password: string): HttpMiddleware {
  */
 export function apiKeyAuth(
   keyOrGetter: string | (() => string | null | undefined | Promise<string | null | undefined>),
-  headerName = 'X-API-Key'
+  headerName = 'X-API-Key',
+  options: { allowedOrigins?: string[] } = {}
 ): HttpMiddleware {
   return async config => {
+    if (FORBIDDEN_KEYS.has(headerName)) return config;
+    if (!isAllowedOrigin(config.url, options.allowedOrigins)) return config;
     const key = typeof keyOrGetter === 'function' ? await keyOrGetter() : keyOrGetter;
     if (!key) return config;
     return {
@@ -112,10 +152,10 @@ export function apiKeyAuth(
 /**
  * XSRF / CSRF cookie protection middleware (Angular-style).
  * Reads `cookieName` (default `'XSRF-TOKEN'`) from `document.cookie` and attaches it
- * as `headerName` (default `'X-XSRF-TOKEN'`) on mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`).
+ * as `headerName` (default `'X-XSRF-TOKEN'`) on same-origin mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`).
  */
 export function xsrfMiddleware(
-  options: { cookieName?: string; headerName?: string } = {}
+  options: { cookieName?: string; headerName?: string; allowedOrigins?: string[] } = {}
 ): HttpMiddleware {
   const cookieName = options.cookieName ?? 'XSRF-TOKEN';
   const headerName = options.headerName ?? 'X-XSRF-TOKEN';
@@ -123,6 +163,7 @@ export function xsrfMiddleware(
 
   return config => {
     if (safeMethods.has(config.method.toUpperCase())) return config;
+    if (!isAllowedOrigin(config.url, options.allowedOrigins)) return config;
     if (typeof document === 'undefined' || !document.cookie) return config;
 
     const prefix = `${cookieName}=`;
@@ -220,12 +261,14 @@ export function jwtAuth(options: {
   refreshToken?: () => Promise<string | null | undefined>;
   skewSeconds?: number;
   headerName?: string;
+  allowedOrigins?: string[];
 }): HttpMiddleware {
   const headerName = options.headerName ?? 'Authorization';
   const skewSeconds = options.skewSeconds ?? 30;
   let pendingRefresh: Promise<string | null | undefined> | null = null;
 
   return async config => {
+    if (!isAllowedOrigin(config.url, options.allowedOrigins)) return config;
     let token = options.getToken
       ? await options.getToken()
       : options.storageKey && typeof localStorage !== 'undefined'

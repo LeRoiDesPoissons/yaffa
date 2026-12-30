@@ -70,8 +70,8 @@ export function createEntityAdapter<T, Id extends string | number = string>(
     state: S,
     update: { id: Id; changes: Partial<T> }
   ): S {
+    if (!Object.prototype.hasOwnProperty.call(state.entities, update.id)) return state;
     const existing = state.entities[update.id];
-    if (!existing) return state;
     const updated = { ...existing, ...update.changes };
     const entities = { ...state.entities, [update.id]: updated };
     const ids = sortIds(state.ids, entities);
@@ -117,7 +117,10 @@ export function createEntityAdapter<T, Id extends string | number = string>(
       selectEntities,
       selectAll,
       selectTotal: (root: Root) => selectSlice(root).ids.length,
-      selectById: (id: Id) => (root: Root): T | undefined => selectSlice(root).entities[id],
+      selectById: (id: Id) => (root: Root): T | undefined => {
+        const entities = selectSlice(root).entities;
+        return Object.prototype.hasOwnProperty.call(entities, id) ? entities[id] : undefined;
+      },
     };
   }
 

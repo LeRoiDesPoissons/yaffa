@@ -16,7 +16,7 @@ function findBundledVsix(): string | null {
   const cliDir = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     path.resolve(cliDir, '..', '..', 'ide', 'vscode-yaffa.vsix'),
-    path.resolve(cliDir, '..', '..', '..', 'vscode-yaffa', 'vscode-yaffa-1.0.0.vsix')
+    path.resolve(cliDir, '..', '..', '..', 'vscode-yaffa', 'vscode-yaffa-2.0.0.vsix')
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
@@ -47,6 +47,9 @@ function tryInstallInEditor(editorCmd: string, vsixPath: string): boolean {
   if (!resolved) return false;
 
   const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(resolved);
+  if (isWinCmd && (/[&|<>^%!\r\n"]/.test(resolved) || /[&|<>^%!\r\n"]/.test(vsixPath))) {
+    return false;
+  }
   const install = isWinCmd
     ? spawnSync('cmd.exe', ['/d', '/s', '/c', `""${resolved}" --install-extension "${vsixPath}" --force"`], {
         stdio: 'pipe',

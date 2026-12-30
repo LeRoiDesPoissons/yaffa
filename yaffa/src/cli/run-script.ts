@@ -38,6 +38,11 @@ export function runToolCommand(tool: 'vite' | 'vitest', args: string[] = []): nu
   }
 
   if (process.platform === 'win32') {
+    const unsafeArg = args.find(a => /[&|<>^%!\r\n"]/.test(a));
+    if (unsafeArg !== undefined) {
+      console.error(`[yaffa] Refusing to pass unsafe Windows shell metacharacters in argument: ${unsafeArg}`);
+      return 1;
+    }
     const result = spawnSync('cmd.exe', ['/d', '/s', '/c', `${tool}.cmd`, ...args], {
       stdio: 'inherit',
       cwd,

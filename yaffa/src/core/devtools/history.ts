@@ -116,7 +116,8 @@ function notifyListeners(): void {
 }
 
 export function setDevToolsMaxHistory(max: number): void {
-  maxHistorySize = Math.max(1, max);
+  if (!Number.isFinite(max)) return;
+  maxHistorySize = Math.max(1, Math.floor(max));
   if (historyEntries.length > maxHistorySize) {
     const overflow = historyEntries.length - maxHistorySize;
     historyEntries = historyEntries.slice(overflow);
@@ -166,10 +167,17 @@ export function recordDevToolsRequest(
 ): DevToolsRequestEntry | null {
   if (isProductionEnvironment()) return null;
 
+  // Redact sensitive query parameters before storing in DevTools logs
+  const sanitizedUrl = req.url.replace(
+    /([?&](?:token|access_token|api_key|apikey|key|secret|password|auth)=)[^&#\s]*/gi,
+    '$1[REDACTED]'
+  );
+
   const entry: DevToolsRequestEntry = {
     id: nextEventId++,
     timestamp: Date.now(),
     ...req,
+    url: sanitizedUrl,
   };
 
   requestEntries.push(entry);

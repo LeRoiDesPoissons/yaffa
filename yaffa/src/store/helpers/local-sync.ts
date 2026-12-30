@@ -143,13 +143,24 @@ export function attachStoreLocalSync<S>(
       }
 
       const current = store.getState();
-      if (typeof restoreOpt === 'function' && !restoreOpt(parsed.state, current)) {
+      if (!parsed.state || typeof parsed.state !== 'object') return false;
+      const rawPersisted = parsed.state as Record<string, unknown>;
+      const forbidden = new Set(['__proto__', 'constructor', 'prototype']);
+      const allowedKeys = options.pick && options.pick.length > 0 ? new Set<string>(options.pick as string[]) : null;
+      const sanitizedState: Partial<S> = {};
+      for (const k of Object.keys(rawPersisted)) {
+        if (forbidden.has(k)) continue;
+        if (allowedKeys && !allowedKeys.has(k)) continue;
+        (sanitizedState as Record<string, unknown>)[k] = rawPersisted[k];
+      }
+
+      if (typeof restoreOpt === 'function' && !restoreOpt(sanitizedState, current)) {
         return false;
       }
 
       const merged = options.merge
-        ? options.merge(current, parsed.state)
-        : ({ ...(current as object), ...(parsed.state as object) } as S);
+        ? options.merge(current, sanitizedState)
+        : ({ ...(current as object), ...(sanitizedState as object) } as S);
       store.replaceState(merged);
       return true;
     } catch {

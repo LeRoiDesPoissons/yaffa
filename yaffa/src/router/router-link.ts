@@ -155,11 +155,17 @@ export class RouterLink extends SafeHTMLElement {
       this.anchor.setAttribute('href', '#');
       return;
     }
+    const trimmed = to.trim();
+    // Block dangerous URI schemes (javascript:, data:, vbscript:, etc.)
+    if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed) && !/^https?:/i.test(trimmed)) {
+      this.anchor.setAttribute('href', '#');
+      return;
+    }
     const query = this.resolvedQuery;
     const href =
       query || this.mergeQuery
         ? Router.buildUrl(to as RegisteredRoutePath, query, this.mergeQuery)
-        : to;
+        : trimmed;
     this.anchor.setAttribute('href', href);
   }
 }

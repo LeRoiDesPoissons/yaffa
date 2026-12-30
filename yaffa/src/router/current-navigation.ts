@@ -45,12 +45,14 @@ export class CurrentNavigation {
 
   /** Returns a single route parameter by name (reactively tracked). */
   public getParam(key: string): string | undefined {
-    return Router.current.params[key];
+    const params = Router.current.params;
+    return Object.prototype.hasOwnProperty.call(params, key) ? params[key] : undefined;
   }
 
   /** Returns a single query parameter by name (reactively tracked). */
   public getQuery(key: string): string | undefined {
-    return Router.current.query[key];
+    const query = Router.current.query;
+    return Object.prototype.hasOwnProperty.call(query, key) ? query[key] : undefined;
   }
 
   /** Subscribes to route and query-param changes; returns an unsubscribe function. */

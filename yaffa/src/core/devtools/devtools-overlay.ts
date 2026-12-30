@@ -284,7 +284,12 @@ export class YaffaDevToolsOverlayElement extends SafeHTMLElement {
       entries.forEach((entry, idx) => {
         const row = document.createElement('div');
         row.className = `row clickable${idx === cursor ? ' current' : ''}`;
-        row.innerHTML = `<span class="badge">${entry.type}</span><strong>#${idx + 1} ${entry.label}</strong>`;
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = entry.type;
+        const title = document.createElement('strong');
+        title.textContent = `#${idx + 1} ${entry.label}`;
+        row.append(badge, title);
         row.addEventListener('click', () => {
           jumpToHistory(idx);
           this.render();
@@ -314,7 +319,13 @@ export class YaffaDevToolsOverlayElement extends SafeHTMLElement {
         row.className = 'row';
         const statusText = req.status !== undefined ? ` [${req.status}]` : '';
         const durText = req.durationMs !== undefined ? ` (${req.durationMs}ms)` : '';
-        row.innerHTML = `<span class="badge">${req.kind}</span><span class="tag">${req.method}</span> ${req.url}${statusText}${durText}`;
+        const kindBadge = document.createElement('span');
+        kindBadge.className = 'badge';
+        kindBadge.textContent = req.kind;
+        const methodTag = document.createElement('span');
+        methodTag.className = 'tag';
+        methodTag.textContent = req.method;
+        row.append(kindBadge, methodTag, document.createTextNode(` ${req.url}${statusText}${durText}`));
         if (req.error) {
           const errPre = document.createElement('pre');
           errPre.textContent = `Error: ${req.error}`;

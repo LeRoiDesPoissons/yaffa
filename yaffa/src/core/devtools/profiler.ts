@@ -1,3 +1,5 @@
+import { isProductionEnvironment } from './history';
+
 export interface ComponentRenderStat {
   tag: string;
   renders: number;
@@ -9,6 +11,7 @@ export interface ComponentRenderStat {
 const statsMap = new Map<string, { renders: number; totalMs: number; lastMs: number }>();
 
 export function recordRender(tag: string, durationMs: number): void {
+  if (isProductionEnvironment()) return;
   const prev = statsMap.get(tag) ?? { renders: 0, totalMs: 0, lastMs: 0 };
   prev.renders += 1;
   prev.totalMs += durationMs;

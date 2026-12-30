@@ -145,7 +145,16 @@ export function runGenerate(
   const kebabName = toKebabCase(parsed.name);
   const pascalName = toPascalCase(parsed.name);
   const camelName = toCamelCase(parsed.name);
-  const baseDir = path.resolve(process.cwd(), 'src', parsed.dir);
+  if (!kebabName || !pascalName || !/^[A-Za-z]/.test(pascalName)) {
+    console.error(`[yaffa] Invalid schematic name "${rawName}". Must contain letters and start with a letter.`);
+    process.exit(1);
+  }
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const baseDir = path.resolve(srcRoot, parsed.dir);
+  if (baseDir !== srcRoot && !baseDir.startsWith(srcRoot + path.sep)) {
+    console.error(`[yaffa] Target path "${rawName}" escapes project src/ directory.`);
+    process.exit(1);
+  }
 
   switch (schematic) {
     case 'c':
