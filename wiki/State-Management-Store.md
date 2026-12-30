@@ -190,3 +190,8 @@ export class UserBadgeComponent {
 - **Keep slices flat and small**: `shallowEqual` compares only top-level keys (`Object.is(a[k], b[k])`). Do **not** return freshly constructed nested objects or `.map()`/`.filter()` arrays inside a `shallowEqual` slice (a new inner array reference will always fail shallow equality and defeat the optimization).
 - **Avoid heavy computation inside selectors**: Selectors run on every store dispatch to check for changes. For expensive derived values, select the raw inputs and compute with `derived(() => ...)`.
 - **Don't select the entire store state**: Selecting `s => ({ ...s })` with `shallowEqual` defeats fine-grained updates and re-renders the component on any unrelated top-level change.
+
+
+## Dev-Mode Immutability (`deepFreeze`)
+
+In development builds, `Store` automatically deep-freezes its initial state and every new state returned by your reducer. Attempting to mutate a store object or array directly in a component (e.g. `this.items().push(...)` or `this.store.getState().user.name = '...'`) immediately throws a `TypeError`. In production builds (`NODE_ENV === 'production'` / `import.meta.env.PROD`), freezing is skipped for zero runtime overhead.

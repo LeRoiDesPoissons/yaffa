@@ -1,7 +1,18 @@
 import { Action, ConnectableComponent, Dispatch, Listener, Reducer, Middleware, EffectAction, NextDispatch } from "./types";
-import { recordDevToolsEvent } from "../core/devtools/history";
+import { isProductionEnvironment, recordDevToolsEvent } from "../core/devtools/history";
 import { ref } from "../core/reactivity";
 import type { ReadonlyRef } from "../core/reactivity";
+
+function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+  if (typeof value !== 'object' || value === null) return value;
+  const obj = value as unknown as object;
+  if (seen.has(obj) || Object.isFrozen(obj)) return value;
+  seen.add(obj);
+  for (const key of Object.keys(obj)) {
+    deepFreeze((obj as Record<string, unknown>)[key], seen);
+  }
+  return Object.freeze(value);
+}
 
 const elementCleanups = new WeakMap<object, Set<() => void>>();
 
@@ -90,7 +101,7 @@ export class Store<S, A extends Action = Action> {
     initialState: S,
     middlewares: Middleware<S, A>[] = []
   ) {
-    this.state = initialState;
+    this.state = isProductionEnvironment() ? initialState : deepFreeze(initialState);
 
     const baseDispatch: NextDispatch = (action: unknown) => {
       if (typeof action === 'function') {
@@ -110,6 +121,9 @@ export class Store<S, A extends Action = Action> {
       }
 
       if (!Object.is(nextState, prevState)) {
+        if (!isProductionEnvironment()) {
+          nextState = deepFreeze(nextState);
+        }
         if (!this.hasRecordedInit) {
           this.hasRecordedInit = true;
           recordDevToolsEvent({

@@ -249,4 +249,19 @@ describe('Store audit regression tests', () => {
 
     stop();
   });
+
+  it('deep-freezes store state in development to prevent accidental mutations', () => {
+    const store = new Store<{ user: { name: string }; items: string[] }, { type: 'NOOP' }>(
+      s => s,
+      { user: { name: 'Ada' }, items: ['a'] }
+    );
+
+    expect(() => {
+      (store.getState().user as { name: string }).name = 'Mutated';
+    }).toThrow(TypeError);
+
+    expect(() => {
+      store.getState().items.push('b');
+    }).toThrow(TypeError);
+  });
 });
