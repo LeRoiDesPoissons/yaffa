@@ -3,6 +3,30 @@ import { recordDevToolsEvent } from "../core/devtools/history";
 
 const elementCleanups = new WeakMap<object, Set<() => void>>();
 
+export type AutoTaskTrigger<S> =
+  | 'firstMountOnly'
+  | 'always'
+  | { afterMs: number; when?: (state: S) => boolean }
+  | { when: (state: S) => boolean; afterMs?: number };
+
+export interface AutoTaskOptions<S> {
+  /**
+   * Controls when the auto-task dispatches on `store.connect()` (defaults to `'firstMountOnly'`).
+   * - `'firstMountOnly'`: dispatches once on the first component mount.
+   * - `'always'`: dispatches every time a component connects.
+   * - `{ afterMs }`: dispatches on first connect and again only after `afterMs` has elapsed.
+   * - `{ when }`: dispatches only when `when(store.getState())` returns `true` (combinable with `afterMs`).
+   */
+  trigger?: AutoTaskTrigger<S>;
+}
+
+interface RegisteredAutoTask<S, A extends Action> {
+  actionOrFactory: A | EffectAction<unknown, S, A> | (() => A | EffectAction<unknown, S, A>);
+  trigger: AutoTaskTrigger<S>;
+  hasRun: boolean;
+  lastRunAt: number;
+}
+
 /**
  * Redux-style predictable state container with middleware support and automatic component updates.
  */
@@ -13,6 +37,8 @@ export class Store<S, A extends Action = Action> {
   private isNotifying = false;
   private notifyPending = false;
   private hasRecordedInit = false;
+  private connectedComponents = new WeakMap<object, () => void>();
+  private autoTasks: RegisteredAutoTask<S, A>[] = [];
   private dispatchFn: NextDispatch = () => {
     throw new Error('[yaffa/store] Dispatching while constructing middleware is not allowed.');
   };
@@ -145,15 +171,77 @@ export class Store<S, A extends Action = Action> {
     return () => this.listeners.delete(listener);
   }
 
-  /** Connects a component so store state changes schedule batched DOM updates and clean up on unmount. */
+  /**
+   * Registers an action or `EffectAction` factory to be dispatched automatically whenever
+   * a component connects to this store (including via automatic mount-time connection).
+   * Returns an unregister function.
+   */
+  public registerAutoTask(
+    actionOrFactory: A | EffectAction<unknown, S, A> | (() => A | EffectAction<unknown, S, A>),
+    options: AutoTaskOptions<S> = {}
+  ): () => void {
+    const task: RegisteredAutoTask<S, A> = {
+      actionOrFactory,
+      trigger: options.trigger ?? 'firstMountOnly',
+      hasRun: false,
+      lastRunAt: 0,
+    };
+    this.autoTasks.push(task);
+    return () => {
+      const idx = this.autoTasks.indexOf(task);
+      if (idx !== -1) this.autoTasks.splice(idx, 1);
+    };
+  }
+
+  private runAutoTasks(): void {
+    const now = Date.now();
+    for (const task of Array.from(this.autoTasks)) {
+      let shouldRun = false;
+      const t = task.trigger;
+      if (t === 'always') {
+        shouldRun = true;
+      } else if (t === 'firstMountOnly') {
+        shouldRun = !task.hasRun;
+      } else {
+        const timeOk = t.afterMs === undefined || !task.hasRun || now - task.lastRunAt >= t.afterMs;
+        const condOk = t.when === undefined || t.when(this.state);
+        shouldRun = timeOk && condOk;
+      }
+
+      if (shouldRun) {
+        task.hasRun = true;
+        task.lastRunAt = now;
+        const action =
+          typeof task.actionOrFactory === 'function' && task.actionOrFactory.length === 0
+            ? (task.actionOrFactory as () => A | EffectAction<unknown, S, A>)()
+            : (task.actionOrFactory as A | EffectAction<unknown, S, A>);
+        this.dispatch(action);
+      }
+    }
+  }
+
+  /**
+   * Connects a component so store state changes schedule batched DOM updates and clean up on unmount.
+   * Idempotent per mounted component; also triggers any registered auto-tasks.
+   */
   public connect(component: object): () => void {
+    const existing = this.connectedComponents.get(component);
+    if (existing) return existing;
+
     const target = component as ConnectableComponent;
-    const unsubscribe = this.subscribe(() => {
+    const rawUnsub = this.subscribe(() => {
       target.__triggerUpdate?.();
     });
 
+    const unsubscribe = () => {
+      this.connectedComponents.delete(component);
+      rawUnsub();
+    };
+    this.connectedComponents.set(component, unsubscribe);
+
     if (typeof target.__registerCleanup === 'function') {
       target.__registerCleanup(unsubscribe);
+      this.runAutoTasks();
       return unsubscribe;
     }
 
@@ -173,6 +261,8 @@ export class Store<S, A extends Action = Action> {
       };
     }
     set.add(unsubscribe);
+
+    this.runAutoTasks();
 
     return () => {
       set?.delete(unsubscribe);

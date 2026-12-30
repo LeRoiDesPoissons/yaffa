@@ -495,6 +495,22 @@ export abstract class BaseComponent extends SafeHTMLElement {
       this.__registerCleanup(() => this.removeEventListener(YAFFA_ERROR_EVENT, errListener));
     }
 
+    // Auto-connect any injected Store instances on mount (auto-disconnects on unmount via __registerCleanup)
+    for (const key of Object.keys(this)) {
+      if (key.startsWith('_')) continue;
+      const val = (this as unknown as Record<string, unknown>)[key];
+      if (val && typeof val === 'object') {
+        const rec = val as Record<string, unknown>;
+        if (
+          typeof rec.connect === 'function' &&
+          typeof rec.dispatch === 'function' &&
+          typeof rec.getState === 'function'
+        ) {
+          (rec.connect as (c: object) => () => void)(this);
+        }
+      }
+    }
+
     // Register @On() host listeners BEFORE __mount() and onMount() so mount-time child events are caught
     const hostListeners = (this as unknown as ComponentInternal).__hostListeners;
     if (hostListeners) {

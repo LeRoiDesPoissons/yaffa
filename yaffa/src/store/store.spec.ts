@@ -47,4 +47,103 @@ describe('Store audit regression tests', () => {
     expect(result).toBe('ok');
     expect(dispatched).toEqual(['items/pending', 'items/fulfilled']);
   });
+
+  it('auto-connects injected stores on component mount, disconnects on unmount, and runs autoTasks', async () => {
+    const { BaseComponent } = await import('../core/component/base.component');
+
+    type S = { count: number; items: string[] };
+    type A = { type: 'INC' } | { type: 'SET_ITEMS'; payload: string[] };
+    const store = new Store<S, A>(
+      (s, a) => {
+        if (a.type === 'INC') return { ...s, count: s.count + 1 };
+        if (a.type === 'SET_ITEMS') return { ...s, items: a.payload };
+        return s;
+      },
+      { count: 0, items: [] },
+      [effectActionMiddleware]
+    );
+
+    let firstMountCalls = 0;
+    let alwaysCalls = 0;
+    let conditionalCalls = 0;
+    let timedCalls = 0;
+
+    store.registerAutoTask(
+      () => {
+        firstMountCalls++;
+        return { type: 'INC' as const };
+      },
+      { trigger: 'firstMountOnly' }
+    );
+    store.registerAutoTask(
+      () => {
+        alwaysCalls++;
+        return { type: 'INC' as const };
+      },
+      { trigger: 'always' }
+    );
+    store.registerAutoTask(
+      () => {
+        conditionalCalls++;
+        return { type: 'SET_ITEMS' as const, payload: ['loaded'] };
+      },
+      { trigger: { when: state => state.items.length === 0 } }
+    );
+    store.registerAutoTask(
+      () => {
+        timedCalls++;
+        return { type: 'INC' as const };
+      },
+      { trigger: { afterMs: 25 } }
+    );
+
+    let updates = 0;
+    class AutoConnEl extends BaseComponent {
+      public myStore = store;
+      public __mount() {}
+      public __update() {
+        updates++;
+      }
+    }
+    const tag = 'yaffa-autoconn-el';
+    if (!customElements.get(tag)) customElements.define(tag, AutoConnEl);
+
+    const el1 = document.createElement(tag) as AutoConnEl;
+    document.body.appendChild(el1);
+
+    expect(firstMountCalls).toBe(1);
+    expect(alwaysCalls).toBe(1);
+    expect(conditionalCalls).toBe(1);
+    expect(timedCalls).toBe(1);
+
+    // Store updates trigger component re-render automatically
+    const beforeUpdates = updates;
+    store.dispatch({ type: 'INC' });
+    await Promise.resolve();
+    expect(updates).toBeGreaterThan(beforeUpdates);
+
+    // Unmount el1 -> disconnects
+    el1.remove();
+    const afterRemove = updates;
+    store.dispatch({ type: 'INC' });
+    await Promise.resolve();
+    expect(updates).toBe(afterRemove);
+
+    // Mount el2 immediately -> only 'always' runs (firstMountOnly already ran, items not empty, afterMs not elapsed)
+    const el2 = document.createElement(tag) as AutoConnEl;
+    document.body.appendChild(el2);
+    expect(firstMountCalls).toBe(1);
+    expect(alwaysCalls).toBe(2);
+    expect(conditionalCalls).toBe(1);
+    expect(timedCalls).toBe(1);
+    el2.remove();
+
+    // Wait > 25ms and mount el3 -> 'always' and 'afterMs' both run
+    await new Promise(r => setTimeout(r, 35));
+    const el3 = document.createElement(tag) as AutoConnEl;
+    document.body.appendChild(el3);
+    expect(alwaysCalls).toBe(3);
+    expect(timedCalls).toBe(2);
+    el3.remove();
+  });
 });

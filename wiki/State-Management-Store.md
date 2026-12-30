@@ -88,3 +88,30 @@ import { createStore, effectActionMiddleware } from '@leroidespoissons/yaffa/sto
 
 const counterStore = createStore(counterReducer, { count: 0 }, [effectActionMiddleware]);
 ```
+
+
+## Autoconnect on Mount & Auto-Tasks (`registerAutoTask`)
+
+### Automatic Connect & Disconnect
+Any `Store` instance injected onto a Yaffa component (e.g. `constructor(private store: TasksStore)`) is **automatically connected on mount** and **disconnected on unmount** — no need to call `this.store.connect(this)` manually (calling it manually is still safe and idempotent).
+
+### Auto-Tasks (`registerAutoTask`)
+Register actions or `EffectAction` factories in your store constructor so they dispatch automatically whenever a component connects:
+
+```ts
+@Injectable()
+export class TasksStore extends Store<TasksState, TasksAction> {
+  loadTasks = createEffectAction('tasks/load', async (filter: string) => {
+    return await this.api.getTasks(filter);
+  });
+
+  constructor(private api: TaskApiService) {
+    super(tasksReducer, initialState, [effectActionMiddleware]);
+
+    this.registerAutoTask(() => this.loadTasks('all'), {
+      // 'firstMountOnly' | 'always' | { afterMs: 30_000 } | { when: state => state.items.length === 0 }
+      trigger: { when: state => state.items.length === 0 },
+    });
+  }
+}
+```
