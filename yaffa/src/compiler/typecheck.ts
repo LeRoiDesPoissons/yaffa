@@ -5,7 +5,8 @@ import generateModule from '@babel/generator';
 import * as t from '@babel/types';
 import { Project, ScriptTarget, ModuleResolutionKind } from 'ts-morph';
 import { findInterpolationEnd, parseTemplateHTML } from './html-parser';
-import { compileExpression } from './expression-compiler';
+import { compileExpression, compileStatements } from './expression-compiler';
+import { parseForExpression } from './template-compiler';
 import { buildRouteUnionType, ScannedRoute } from './scan-project-routes';
 import { ParsedNode } from './types';
 
@@ -146,15 +147,22 @@ export function typeCheckTemplate(
         checks.push(`if (${compiledIf}) {`);
         extractElementBody(child, locals);
         let j = i + 1;
+        let lastMatchedIdx = i;
         while (j < children.length) {
           const sib = children[j];
+          if (sib.type === 'text' && !sib.text.trim()) {
+            j++;
+            continue;
+          }
           if (sib.type === 'element' && sib.attributes.has('*else-if')) {
             checks.push(`} else if (${resolveExpr(sib.attributes.get('*else-if')!, locals)}) {`);
             extractElementBody(sib, locals);
+            lastMatchedIdx = j;
             j++;
           } else if (sib.type === 'element' && sib.attributes.has('*else')) {
             checks.push(`} else {`);
             extractElementBody(sib, locals);
+            lastMatchedIdx = j;
             j++;
             break;
           } else {
@@ -162,7 +170,7 @@ export function typeCheckTemplate(
           }
         }
         checks.push(`}`);
-        i = j - 1;
+        i = lastMatchedIdx;
         continue;
       }
       extract(child, locals);
@@ -175,34 +183,21 @@ export function typeCheckTemplate(
     let openedForBlock = false;
 
     if (forAttr) {
-      const parts = forAttr.split(';').map(s => s.trim()).filter(Boolean);
-      const ofIdx = parts[0].indexOf(' of ');
-      if (ofIdx !== -1) {
-        const itemVar = parts[0].slice(0, ofIdx).trim().replace(/^(?:let|const)\s+/, '');
-        const listExpr = parts[0].slice(ofIdx + 4).trim();
+      try {
+        const { itemVar, listExpr, indexVar, trackExprRaw } = parseForExpression(forAttr);
         const compiledList = resolveExpr(listExpr, locals);
-
-        let indexVar: string | undefined;
-        let trackExprRaw: string | undefined;
-        for (let p = 1; p < parts.length; p++) {
-          const part = parts[p];
-          if (part.startsWith('trackBy:')) {
-            trackExprRaw = part.replace('trackBy:', '').trim();
-          } else if (part.startsWith('index as ')) {
-            indexVar = part.replace('index as ', '').trim();
-          }
-        }
-
         checks.push(`for (const ${itemVar} of (${compiledList} || [])) {`);
         openedForBlock = true;
         nextLocals.push(itemVar);
-        if (indexVar) {
+        if (indexVar && indexVar !== '__idx') {
           checks.push(`const ${indexVar}: number = 0; void ${indexVar};`);
           nextLocals.push(indexVar);
         }
         if (trackExprRaw) {
           checks.push(`void (${resolveExpr(trackExprRaw, nextLocals)});`);
         }
+      } catch {
+        // Invalid *for syntax will be reported by template-compiler
       }
     }
 
@@ -235,8 +230,11 @@ export function typeCheckTemplate(
       } else if (attr.startsWith('[')) {
         checks.push(`void (${resolveExpr(val, nextLocals)});`);
       } else if (attr.startsWith('@')) {
-        if (!val.includes(';')) {
-          checks.push(`void (${resolveExpr(val, nextLocals)});`);
+        const trimmedVal = val.trim();
+        if (trimmedVal.includes(';') && !/^(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>/.test(trimmedVal)) {
+          checks.push(`{ ${compileStatements(trimmedVal, nextLocals)} }`);
+        } else if (trimmedVal) {
+          checks.push(`void (${resolveExpr(trimmedVal, nextLocals)});`);
         }
       }
     }

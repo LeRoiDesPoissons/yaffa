@@ -49,11 +49,13 @@ function toCompletionKind(kind: YaffaCompletionItem['kind']): vscode.CompletionI
   }
 }
 
+const activeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
 export function activate(context: vscode.ExtensionContext) {
   const diagnosticCollection = vscode.languages.createDiagnosticCollection('yaffa');
   context.subscriptions.push(diagnosticCollection);
 
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const timers = activeTimers;
 
   function runDiagnostics(doc: vscode.TextDocument) {
     if (doc.languageId !== 'html' || doc.uri.scheme !== 'file') return;
@@ -204,6 +206,10 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 export function deactivate() {
+  for (const timer of activeTimers.values()) {
+    clearTimeout(timer);
+  }
+  activeTimers.clear();
   for (const svc of services.values()) {
     svc.dispose();
   }

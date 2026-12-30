@@ -1037,8 +1037,11 @@ export class YaffaLanguageService {
       this.virtualFiles.set(checkPath, body);
       this.bumpVersion(checkPath);
 
-      const semDiags = this.service.getSemanticDiagnostics(checkPath);
-      for (const d of semDiags) {
+      const allDiags = [
+        ...this.service.getSyntacticDiagnostics(checkPath),
+        ...this.service.getSemanticDiagnostics(checkPath)
+      ];
+      for (const d of allDiags) {
         if (d.start === undefined) continue;
         if (d.code === 2307 || d.code === 1219) continue;
         const mapping = mappings.find(m => d.start! >= m.tsStart && d.start! <= m.tsEnd);

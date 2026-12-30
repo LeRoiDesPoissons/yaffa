@@ -14,7 +14,11 @@ export async function runApiSync(schemaSource?: string, rootDir = process.cwd())
   let doc: OpenApiDocument;
   try {
     if (/^https?:\/\//i.test(schemaSource)) {
-      const res = await fetch(schemaSource, { headers: { Accept: 'application/json' } });
+      const timeoutSignal =
+        typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(15_000)
+          : undefined;
+      const res = await fetch(schemaSource, { headers: { Accept: 'application/json' }, signal: timeoutSignal });
       if (!res.ok) {
         console.error(`[yaffa api:sync] Failed to fetch schema from ${schemaSource}: HTTP ${res.status}`);
         return false;

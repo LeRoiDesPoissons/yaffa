@@ -114,8 +114,8 @@ export class DIContainer {
   }
 
   private instantiate<T>(ctor: Constructor<T>): T {
-    const deps: ProviderToken[] = (ctor as InjectableConstructor<T>).__inject || [];
-    const resolvedDeps = deps.map(dep => this.resolve(dep));
+    const deps: Array<ProviderToken | undefined> = (ctor as InjectableConstructor<T>).__inject || [];
+    const resolvedDeps = deps.map(dep => (dep !== undefined && dep !== null ? this.resolve(dep) : undefined));
     return new ctor(...(resolvedDeps as never[]));
   }
 

@@ -1,10 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import * as parser from '@babel/parser';
+import traverseModule from '@babel/traverse';
+import * as t from '@babel/types';
 import { scanProjectRoutes } from './scan-project-routes';
 import { ProjectRegistry } from './types';
 
-function stripComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const traverse =
+  (traverseModule as unknown as { default?: typeof traverseModule }).default ?? traverseModule;
+
+function getStringValue(node: t.Node | null | undefined): string | null {
+  if (!node) return null;
+  if (t.isStringLiteral(node)) return node.value;
+  if (t.isTemplateLiteral(node) && node.expressions.length === 0 && node.quasis.length === 1) {
+    return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
+  }
+  return null;
 }
 
 export function scanProjectRegistry(srcRoot: string): ProjectRegistry {
@@ -24,27 +35,60 @@ export function scanProjectRegistry(srcRoot: string): ProjectRegistry {
         !entry.name.endsWith('.spec.ts') &&
         !entry.name.endsWith('.test.ts')
       ) {
-        const content = stripComments(fs.readFileSync(fullPath, 'utf-8'));
+        const content = fs.readFileSync(fullPath, 'utf-8');
+        if (!content.includes('@Component') && !content.includes('@Module')) continue;
 
-        const compRegex =
-          /@Component\s*\(\s*\{[\s\S]*?selector\s*:\s*['"`]([^'"`]+)['"`][\s\S]*?\}\s*\)(?:\s*@\w+(?:\([^)]*\))?)*\s*(?:export\s+(?:default\s+)?)?class\s+(\w+)/g;
-        let compMatch: RegExpExecArray | null;
-        while ((compMatch = compRegex.exec(content)) !== null) {
-          selectorToComponent.set(compMatch[1], compMatch[2]);
+        let ast: t.File;
+        try {
+          ast = parser.parse(content, {
+            sourceType: 'module',
+            plugins: ['typescript', 'decorators-legacy']
+          });
+        } catch {
+          continue;
         }
 
-        const modRegex = /@Module\s*\(\s*\{([\s\S]*?)\}\s*\)(?:\s*@\w+(?:\([^)]*\))?)*\s*(?:export\s+(?:default\s+)?)?class\s+\w+/g;
-        let modMatch: RegExpExecArray | null;
-        while ((modMatch = modRegex.exec(content)) !== null) {
-          const declMatch = modMatch[1].match(/declarations\s*:\s*\[([\s\S]*?)\]/);
-          if (declMatch) {
-            declMatch[1]
-              .split(',')
-              .map(s => s.trim())
-              .filter(s => s && !s.startsWith('...'))
-              .forEach(cls => declaredComponents.add(cls));
+        traverse(ast, {
+          ClassDeclaration(classPath) {
+            const decorators = classPath.node.decorators;
+            if (!decorators || decorators.length === 0) return;
+
+            for (const dec of decorators) {
+              if (!t.isCallExpression(dec.expression) || !t.isIdentifier(dec.expression.callee)) continue;
+              const decName = dec.expression.callee.name;
+              const arg = dec.expression.arguments[0];
+              if (!t.isObjectExpression(arg)) continue;
+
+              if (decName === 'Component' && classPath.node.id) {
+                for (const prop of arg.properties) {
+                  if (
+                    t.isObjectProperty(prop) &&
+                    ((t.isIdentifier(prop.key) && prop.key.name === 'selector') ||
+                      (t.isStringLiteral(prop.key) && prop.key.value === 'selector'))
+                  ) {
+                    const sel = getStringValue(prop.value);
+                    if (sel) selectorToComponent.set(sel, classPath.node.id.name);
+                  }
+                }
+              } else if (decName === 'Module') {
+                for (const prop of arg.properties) {
+                  if (
+                    t.isObjectProperty(prop) &&
+                    ((t.isIdentifier(prop.key) && prop.key.name === 'declarations') ||
+                      (t.isStringLiteral(prop.key) && prop.key.value === 'declarations')) &&
+                    t.isArrayExpression(prop.value)
+                  ) {
+                    for (const el of prop.value.elements) {
+                      if (t.isIdentifier(el)) {
+                        declaredComponents.add(el.name);
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
-        }
+        });
       }
     }
   }

@@ -169,7 +169,7 @@ function injectConstructorDeps(
     }
   }
 
-  const paramTypes: t.Identifier[] = [];
+  const paramTypes: Array<t.Identifier> = [];
   const paramInfos: Array<{ name: string; isProp: boolean; typeId: t.Identifier }> = [];
 
   ctor.params.forEach(param => {
@@ -185,15 +185,23 @@ function injectConstructorDeps(
     ) {
       const typeName = actualParam.typeAnnotation.typeAnnotation.typeName.name;
       if (TS_UTILITY_TYPES.has(typeName) || typeOnlyNames.has(typeName)) {
+        paramTypes.push(t.identifier('undefined'));
         return;
       }
       const typeId = t.identifier(typeName);
       paramTypes.push(typeId);
       paramInfos.push({ name: actualParam.name, isProp, typeId });
+    } else {
+      paramTypes.push(t.identifier('undefined'));
     }
   });
 
-  if (paramTypes.length === 0) return;
+  if (paramInfos.length === 0) return;
+
+  // Trim trailing undefined slots so static __inject stays compact
+  while (paramTypes.length > 0 && paramTypes[paramTypes.length - 1].name === 'undefined') {
+    paramTypes.pop();
+  }
 
   classPath.node.body.body.unshift(
     t.classProperty(

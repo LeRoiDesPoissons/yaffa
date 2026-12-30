@@ -587,7 +587,7 @@ export function extractTemplateSpans(html: string): {
     }
 
     if (html[i] === '{' && html[i + 1] === '{') {
-      const close = findInterpolationEnd(html, i + 2);
+      const close = findInterpolationEnd(html, i);
       if (close !== -1) {
         const raw = html.slice(i + 2, close);
         const pipeIdx = findTopLevelPipe(raw);

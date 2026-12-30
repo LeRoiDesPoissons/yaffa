@@ -76,7 +76,7 @@ function compileEventHandler(rawVal: string, localVars: string[]): string {
   return compiled;
 }
 
-function parseForExpression(forAttr: string): {
+export function parseForExpression(forAttr: string): {
   itemVar: string;
   listExpr: string;
   indexVar: string;
@@ -145,6 +145,79 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
   const mountLines: string[] = [];
   const updateLines: string[] = [];
   let idCounter = 0;
+
+  function isWhitespaceText(n: ParsedNode | undefined): boolean {
+    return Boolean(n && n.type === 'text' && !n.text.trim());
+  }
+
+  function createLazyBranch(
+    branchNode: ParsedElement,
+    anchorRef: string,
+    mOut: string[],
+    localVars: string[],
+    prefix: string,
+    inSvg: boolean,
+    cleanupSink: string
+  ): { show: string; hide: string } {
+    const brState = `${prefix}br_${idCounter++}`;
+    const decl = prefix ? '' : 'const ';
+    const regCleanup = cleanupSink || 'this.__registerMountCleanup.bind(this)';
+    const brPools = `__brPools_${idCounter++}`;
+    const brCleanups = `__brCleanups_${idCounter++}`;
+    const bRoot = `brEl_${idCounter++}`;
+    const bMount: string[] = [];
+    const bUpdate: string[] = [];
+
+    buildSingleElement(
+      branchNode,
+      bRoot,
+      'null',
+      bMount,
+      bUpdate,
+      localVars,
+      '',
+      brPools,
+      inSvg,
+      `(fn) => ${brCleanups}.push(fn)`
+    );
+
+    mOut.push(`${decl}${brState} = { el: null, update: null, cleanup: null };`);
+    mOut.push(
+      `(${regCleanup})(() => { ${brState}.cleanup?.(); ${brState}.el = null; ${brState}.update = null; ${brState}.cleanup = null; });`
+    );
+
+    const show = `
+      if (!${brState}.el) {
+        const ${brPools} = new Map();
+        const ${brCleanups} = [];
+        ${bMount.join('\n')}
+        ${brState}.el = ${bRoot};
+        ${brState}.update = () => { ${bUpdate.join('\n')} };
+        ${brState}.cleanup = () => {
+          ${brCleanups}.forEach(fn => { try { fn(); } catch {} });
+          for (const __p of ${brPools}.values()) {
+            for (const __e of __p.values()) { try { __e.cleanup?.(); } catch {} }
+            __p.clear();
+          }
+          ${brPools}.clear();
+        };
+      }
+      ${brState}.update();
+      if (!${brState}.el.parentNode) ${anchorRef}.after(${brState}.el);
+    `;
+
+    const hide = `
+      if (${brState}.el) {
+        ${brState}.cleanup?.();
+        if (${brState}.el.parentNode) ${brState}.el.parentNode.removeChild(${brState}.el);
+        ${brState}.el = null;
+        ${brState}.update = null;
+        ${brState}.cleanup = null;
+      }
+    `;
+
+    return { show, hide };
+  }
 
   function compileSubtree(
     node: ParsedNode,
@@ -256,15 +329,13 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         mOut.push(`${decl}${anchorRef} = document.createComment('*if');`);
         mOut.push(`${parentExpr}.appendChild(${anchorRef});`);
 
-        const childUpdate: string[] = [];
-        buildSingleElement(node, elRef, 'null', mOut, childUpdate, localVars, prefix, poolsExpr, inSvg, cleanupSink);
+        const branch = createLazyBranch(node, anchorRef, mOut, localVars, prefix, inSvg, cleanupSink);
 
         uOut.push(`
           if (${compiledCond}) {
-            ${childUpdate.join('\n')}
-            if (!${elRef}.parentNode) ${anchorRef}.after(${elRef});
-          } else if (${elRef}.parentNode) {
-            ${elRef}.parentNode.removeChild(${elRef});
+            ${branch.show}
+          } else {
+            ${branch.hide}
           }
         `);
         return;
@@ -443,6 +514,8 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         const fcValVar = `__fcVal_${id}`;
         const regCleanup = cleanupSink ? `${cleanupSink}` : 'this.__registerMountCleanup.bind(this)';
 
+        mOut.push(`(${regCleanup})(() => { ${elRef}.${boundVar}?.unsub?.(); ${elRef}.${boundVar} = null; });`);
+
         uOut.push(`
           const ${fcCtrlVar} = ${ctrlExpr};
           if (${fcCtrlVar}) {
@@ -453,15 +526,17 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
                 ? ${fcCtrlVar}.onChange(() => this.__triggerUpdate())
                 : null;
               ${elRef}.${boundVar} = { ctrl: ${fcCtrlVar}, unsub: __unsub_${id} };
-              if (__unsub_${id}) (${regCleanup})(__unsub_${id});
             }
+          } else if (${elRef}.${boundVar}?.unsub) {
+            ${elRef}.${boundVar}.unsub();
+            ${elRef}.${boundVar} = null;
           }
         `);
         const valueSyncOut = tagLower === 'select' ? postChildUpdates : uOut;
         valueSyncOut.push(`
-          if (${ctrlExpr}) {
+          if (${fcCtrlVar}) {
             const ${fcPropVar} = ${elRef}.type === 'checkbox' ? 'checked' : 'value';
-            const ${fcExpVar} = ${fcPropVar} === 'checked' ? Boolean(${ctrlExpr}.value) : (${ctrlExpr}.value ?? '');
+            const ${fcExpVar} = ${fcPropVar} === 'checked' ? Boolean(${fcCtrlVar}.value) : (${fcCtrlVar}.value ?? '');
             if (${elRef}[${fcPropVar}] !== ${fcExpVar}) {
               ${elRef}[${fcPropVar}] = ${fcExpVar};
             }
@@ -516,46 +591,38 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
         }
       };
 
-      const cases: Array<{ elRef: string; cond?: string; update: string[] }> = [];
-      let defaultBranch: { elRef: string; update: string[] } | null = null;
+      const cases: Array<{ branch: { show: string; hide: string }; cond: string }> = [];
+      let defaultBranch: { show: string; hide: string } | null = null;
 
       for (const ch of node.children) {
         if (ch.type === 'element' && ch.attributes.has('*case')) {
           emitAnchor();
-          const caseElRef = `${prefix}el_${idCounter++}`;
-          const caseUpdate: string[] = [];
-          buildSingleElement(ch, caseElRef, 'null', mOut, caseUpdate, localVars, prefix, poolsExpr, childInSvg, cleanupSink);
+          const branch = createLazyBranch(ch, swAnchor, mOut, localVars, prefix, childInSvg, cleanupSink);
           cases.push({
-            elRef: caseElRef,
-            cond: `${swVar} === (${compileExpression(ch.attributes.get('*case')!, localVars)})`,
-            update: caseUpdate
+            branch,
+            cond: `${swVar} === (${compileExpression(ch.attributes.get('*case')!, localVars)})`
           });
         } else if (ch.type === 'element' && ch.attributes.has('*default')) {
           emitAnchor();
-          const defElRef = `${prefix}el_${idCounter++}`;
-          const defUpdate: string[] = [];
-          buildSingleElement(ch, defElRef, 'null', mOut, defUpdate, localVars, prefix, poolsExpr, childInSvg, cleanupSink);
-          defaultBranch = { elRef: defElRef, update: defUpdate };
+          defaultBranch = createLazyBranch(ch, swAnchor, mOut, localVars, prefix, childInSvg, cleanupSink);
         } else {
           compileSubtree(ch, elRef, mOut, uOut, localVars, prefix, poolsExpr, childInSvg, cleanupSink);
         }
       }
 
-      const allBranchRefs = [...cases.map(c => c.elRef), ...(defaultBranch ? [defaultBranch.elRef] : [])];
-      if (allBranchRefs.length > 0 && anchorEmitted) {
+      const allBranches = [...cases.map(c => c.branch), ...(defaultBranch ? [defaultBranch] : [])];
+      if (allBranches.length > 0 && anchorEmitted) {
         const lines: string[] = [`const ${swVar} = ${switchExpr};`];
         cases.forEach((c, idx) => {
-          const others = allBranchRefs.filter(r => r !== c.elRef);
-          const removeOthers = others.map(r => `if (${r}.parentNode) ${r}.parentNode.removeChild(${r});`).join(' ');
-          lines.push(`${idx === 0 ? 'if' : 'else if'} (${c.cond}) { ${removeOthers} ${c.update.join('\n')} if (!${c.elRef}.parentNode) ${swAnchor}.after(${c.elRef}); }`);
+          const hideOthers = allBranches.filter(b => b !== c.branch).map(b => b.hide).join('\n');
+          lines.push(`${idx === 0 ? 'if' : 'else if'} (${c.cond}) { ${hideOthers} ${c.branch.show} }`);
         });
         if (defaultBranch) {
-          const others = allBranchRefs.filter(r => r !== defaultBranch!.elRef);
-          const removeOthers = others.map(r => `if (${r}.parentNode) ${r}.parentNode.removeChild(${r});`).join(' ');
-          lines.push(`${cases.length > 0 ? 'else' : ''} { ${removeOthers} ${defaultBranch.update.join('\n')} if (!${defaultBranch.elRef}.parentNode) ${swAnchor}.after(${defaultBranch.elRef}); }`);
+          const hideOthers = allBranches.filter(b => b !== defaultBranch).map(b => b.hide).join('\n');
+          lines.push(`${cases.length > 0 ? 'else' : ''} { ${hideOthers} ${defaultBranch.show} }`);
         } else if (cases.length > 0) {
-          const removeAll = allBranchRefs.map(r => `if (${r}.parentNode) ${r}.parentNode.removeChild(${r});`).join(' ');
-          lines.push(`else { ${removeAll} }`);
+          const hideAll = allBranches.map(b => b.hide).join('\n');
+          lines.push(`else { ${hideAll} }`);
         }
         uOut.push(lines.join('\n'));
       }
@@ -585,13 +652,20 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
           { node: child, cond: compileExpression(child.attributes.get('*if')!, localVars) }
         ];
         let j = i + 1;
+        let lastMatchedIdx = i;
         while (j < children.length) {
           const sib = children[j];
+          if (isWhitespaceText(sib)) {
+            j++;
+            continue;
+          }
           if (sib.type === 'element' && sib.attributes.has('*else-if')) {
             branches.push({ node: sib, cond: compileExpression(sib.attributes.get('*else-if')!, localVars) });
+            lastMatchedIdx = j;
             j++;
           } else if (sib.type === 'element' && sib.attributes.has('*else')) {
             branches.push({ node: sib });
+            lastMatchedIdx = j;
             j++;
             break;
           } else {
@@ -605,38 +679,45 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
           mOut.push(`${decl}${anchorRef} = document.createComment('*if-chain');`);
           mOut.push(`${parentExpr}.appendChild(${anchorRef});`);
 
-          const compiledBranches = branches.map(b => {
-            const bRef = `${prefix}el_${idCounter++}`;
-            const bUpdate: string[] = [];
-            buildSingleElement(b.node, bRef, 'null', mOut, bUpdate, localVars, prefix, poolsExpr, inSvg, cleanupSink);
-            return { ref: bRef, cond: b.cond, update: bUpdate };
-          });
+          const compiledBranches = branches.map(b => ({
+            branch: createLazyBranch(b.node, anchorRef, mOut, localVars, prefix, inSvg, cleanupSink),
+            cond: b.cond
+          }));
 
-          const allRefs = compiledBranches.map(b => b.ref);
+          const allBranches = compiledBranches.map(b => b.branch);
           const lines: string[] = [];
           compiledBranches.forEach((b, idx) => {
-            const others = allRefs.filter(r => r !== b.ref);
-            const removeOthers = others.map(r => `if (${r}.parentNode) ${r}.parentNode.removeChild(${r});`).join(' ');
+            const hideOthers = allBranches.filter(o => o !== b.branch).map(o => o.hide).join('\n');
             const header = idx === 0 ? `if (${b.cond})` : b.cond ? `else if (${b.cond})` : 'else';
-            lines.push(`${header} { ${removeOthers} ${b.update.join('\n')} if (!${b.ref}.parentNode) ${anchorRef}.after(${b.ref}); }`);
+            lines.push(`${header} { ${hideOthers} ${b.branch.show} }`);
           });
           if (compiledBranches[compiledBranches.length - 1].cond) {
-            const removeAll = allRefs.map(r => `if (${r}.parentNode) ${r}.parentNode.removeChild(${r});`).join(' ');
-            lines.push(`else { ${removeAll} }`);
+            const hideAll = allBranches.map(o => o.hide).join('\n');
+            lines.push(`else { ${hideAll} }`);
           }
           uOut.push(lines.join('\n'));
-          i = j - 1;
+          i = lastMatchedIdx;
           continue;
         }
       }
 
       if (child.type === 'element' && child.attributes.has('*for')) {
-        const nextSibling = children[i + 1];
+        let nextIdx = i + 1;
+        while (nextIdx < children.length && isWhitespaceText(children[nextIdx])) {
+          nextIdx++;
+        }
+        const nextSibling = children[nextIdx];
         if (nextSibling && nextSibling.type === 'element' && nextSibling.attributes.has('*empty')) {
+          if (child.attributes.has('*if')) {
+            throw new Error(
+              `[yaffa/compiler] Cannot use *for and *if on the same <${child.tagName}> element. Wrap one inside the other.`
+            );
+          }
           const forAttr = child.attributes.get('*for')!;
           const { itemVar, listExpr, indexVar, trackExprRaw } = parseForExpression(forAttr);
           const nextLocals = [...localVars, itemVar, indexVar];
           const compiledList = compileExpression(listExpr, localVars);
+          const rawListVar = `__rawList_${idCounter++}`;
           const cachedListVar = `__list_${idCounter++}`;
           const keyExpr = trackExprRaw ? compileExpression(trackExprRaw, nextLocals) : itemVar;
           const anchorRef = `${prefix}anchor_${idCounter++}`;
@@ -644,7 +725,6 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
           const rowPoolsVar = `__rowPools_${idCounter++}`;
           const rowCleanupsVar = `__rowCleanups_${idCounter++}`;
           const emptyAnchor = `${prefix}anchor_${idCounter++}`;
-          const emptyElRef = `${prefix}el_${idCounter++}`;
           const decl = prefix ? '' : 'const ';
 
           mOut.push(`${decl}${anchorRef} = document.createComment('*for');`);
@@ -657,11 +737,11 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
           const rowRootVar = `row_${idCounter++}`;
           buildSingleElement(child, rowRootVar, 'null', rowMount, rowUpdate, nextLocals, '', rowPoolsVar, inSvg, `(fn) => ${rowCleanupsVar}.push(fn)`);
 
-          const emptyUpdate: string[] = [];
-          buildSingleElement(nextSibling, emptyElRef, 'null', mOut, emptyUpdate, localVars, prefix, poolsExpr, inSvg, cleanupSink);
+          const emptyBranch = createLazyBranch(nextSibling, emptyAnchor, mOut, localVars, prefix, inSvg, cleanupSink);
 
           uOut.push(`
-            const ${cachedListVar} = ${compiledList} || [];
+            const ${rawListVar} = ${compiledList};
+            const ${cachedListVar} = !${rawListVar} ? [] : Array.isArray(${rawListVar}) ? ${rawListVar} : Array.from(${rawListVar});
             __reconcileList(
               ${poolsExpr},
               '${poolId}',
@@ -692,14 +772,13 @@ export function compileTemplate(html: string): { mountCode: string; updateCode: 
                 };
               }
             );
-            if (Array.isArray(${cachedListVar}) ? ${cachedListVar}.length === 0 : (typeof ${cachedListVar}.size === 'number' ? ${cachedListVar}.size === 0 : Array.from(${cachedListVar}).length === 0)) {
-              ${emptyUpdate.join('\n')}
-              if (!${emptyElRef}.parentNode) ${emptyAnchor}.after(${emptyElRef});
-            } else if (${emptyElRef}.parentNode) {
-              ${emptyElRef}.parentNode.removeChild(${emptyElRef});
+            if (${cachedListVar}.length === 0) {
+              ${emptyBranch.show}
+            } else {
+              ${emptyBranch.hide}
             }
           `);
-          i++;
+          i = nextIdx;
           continue;
         }
         compileSubtree(child, parentExpr, mOut, uOut, localVars, prefix, poolsExpr, inSvg, cleanupSink);

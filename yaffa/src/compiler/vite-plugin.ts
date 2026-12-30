@@ -109,7 +109,11 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
         const src = schemaSource;
         let doc: OpenApiDocument;
         if (/^https?:\/\//i.test(src)) {
-          const res = await fetch(src, { headers: { Accept: 'application/json' } });
+          const timeoutSignal =
+            typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+              ? AbortSignal.timeout(15_000)
+              : undefined;
+          const res = await fetch(src, { headers: { Accept: 'application/json' }, signal: timeoutSignal });
           if (!res.ok) {
             throw new Error(`[yaffa] Failed to fetch OpenAPI schema from ${src}: HTTP ${res.status}`);
           }
@@ -180,9 +184,13 @@ export function YaffaPlugin(options: YaffaPluginOptions = {}): YaffaVitePlugin {
       if (!transformed.isComponent && !transformed.hasInjectable) return null;
 
       if (!transformed.isComponent) {
+        const rawMap = transformed.map as { mappings: string; version: number; names: string[]; sources: string[] } | null;
+        const shiftedMap = rawMap && typeof rawMap.mappings === 'string'
+          ? { ...rawMap, mappings: `;${rawMap.mappings}` }
+          : null;
         return {
           code: `import { Injector as __Injector } from '@leroidespoissons/yaffa/core';\n${transformed.code}`,
-          map: (transformed.map as { mappings: string; version: number; names: string[]; sources: string[] } | null) ?? null
+          map: shiftedMap
         };
       }
 
