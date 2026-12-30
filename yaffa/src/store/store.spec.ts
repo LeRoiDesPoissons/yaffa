@@ -177,4 +177,35 @@ describe('Store audit regression tests', () => {
     expect(filter()).toBe('all');
     expect(count()).toBe(0);
   });
+
+  it('watches another store property via watchStore() and fires only on changes', () => {
+    const LogoutAction = createAction('auth/logout');
+    const ResetChatAction = createAction('chat/reset');
+
+    const authStore = new Store<{ isAuthenticated: boolean }, ReturnType<typeof LogoutAction>>(
+      (state, action) => (LogoutAction.match(action) ? { isAuthenticated: false } : state),
+      { isAuthenticated: true }
+    );
+
+    const chatStore = new Store<{ messages: string[] }, ReturnType<typeof ResetChatAction>>(
+      (state, action) => (ResetChatAction.match(action) ? { messages: [] } : state),
+      { messages: ['hello', 'world'] }
+    );
+
+    const transitions: Array<[boolean, boolean | undefined]> = [];
+    const unwatch = chatStore.watchStore(authStore, 'isAuthenticated', (next, prev) => {
+      transitions.push([next, prev]);
+      if (!next) chatStore.dispatch(ResetChatAction());
+    });
+
+    // Does not fire immediately by default
+    expect(transitions).toEqual([]);
+    expect(chatStore.getState().messages).toEqual(['hello', 'world']);
+
+    authStore.dispatch(LogoutAction());
+    expect(transitions).toEqual([[false, true]]);
+    expect(chatStore.getState().messages).toEqual([]);
+
+    unwatch();
+  });
 });

@@ -199,6 +199,49 @@ export class Store<S, A extends Action = Action> {
     return sliceRef;
   }
 
+  /**
+   * Watches a property key or derived selector on another `Store` and invokes `callback(next, prev)`
+   * whenever the selected value changes (skips the initial value unless `{ immediate: true }`).
+   * Returns an unsubscribe function.
+   */
+  public watchStore<OS, K extends keyof OS>(
+    otherStore: Store<OS, any>,
+    key: K,
+    callback: (next: OS[K], prev: OS[K] | undefined) => void,
+    options?: { immediate?: boolean }
+  ): () => void;
+  public watchStore<OS, T>(
+    otherStore: Store<OS, any>,
+    selector: (state: OS) => T,
+    callback: (next: T, prev: T | undefined) => void,
+    options?: { immediate?: boolean }
+  ): () => void;
+  public watchStore<OS, T>(
+    otherStore: Store<OS, any>,
+    keyOrSelector: keyof OS | ((state: OS) => T),
+    callback: (next: T, prev: T | undefined) => void,
+    options: { immediate?: boolean } = {}
+  ): () => void {
+    const selector: (state: OS) => T =
+      typeof keyOrSelector === 'function'
+        ? keyOrSelector
+        : (state: OS) => state[keyOrSelector] as unknown as T;
+
+    let prev = selector(otherStore.getState());
+    if (options.immediate) {
+      callback(prev, undefined);
+    }
+
+    return otherStore.subscribe(nextState => {
+      const next = selector(nextState);
+      if (!Object.is(next, prev)) {
+        const old = prev;
+        prev = next;
+        callback(next, old);
+      }
+    });
+  }
+
   /** Subscribes a listener invoked on every state transition; returns an unsubscribe function. */
   public subscribe(listener: Listener<S>): () => void {
     this.listeners.add(listener);

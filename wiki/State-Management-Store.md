@@ -141,3 +141,24 @@ export class TaskListComponent {
   }
 }
 ```
+
+
+## Watching Other Stores (`watchStore`)
+
+React to state changes in another store (for example, disconnecting WebSockets and clearing chat state when `AuthStore.isAuthenticated` turns `false`):
+
+```ts
+@Injectable()
+export class ChatStore extends Store<ChatState, ChatAction> {
+  constructor(authStore: AuthStore, ws: WebSocketClient) {
+    super(chatReducer, initialState, [effectActionMiddleware]);
+
+    this.watchStore(authStore, 'isAuthenticated', (isAuth, wasAuth) => {
+      if (wasAuth && !isAuth) {
+        ws.disconnect();
+        this.dispatch(ResetChatAction());
+      }
+    });
+  }
+}
+```
