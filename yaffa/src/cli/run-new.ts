@@ -61,9 +61,9 @@ export function runNew(appName?: string, dryRun = false) {
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "test": "vitest run",
+    "dev": "yaffa dev",
+    "build": "yaffa build",
+    "test": "yaffa test",
     "check": "yaffa check",
     "typecheck": "tsc --noEmit"
   },

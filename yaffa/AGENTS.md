@@ -81,7 +81,7 @@ Use this guide when designing a Yaffa application from scratch:
   - Built-in pipes: `uppercase`, `lowercase`, `json`, `currency`, `date`, `number`, `translate`
   - Custom `@Pipe({ name: '...' })` classes register via side effect — import the pipe file (e.g. in `main.ts` or `app.module.ts`) so it is registered at runtime.
 - **Bindings**: `[prop]="expr"`, `[attr.aria-label]="expr"`, `[class.active]="cond"`, `[style.background-color]="bg"`, `[(value)]="text"`, `[formControl]="form.controls.email"`
-- **Events**: `@click="handler"` (passes `$event`), `@click="count++"`, `@click="save($event)"`, `@click="a(); b()"`. For `@Emit()` custom events, template handlers receive the unwrapped payload as `$event`, while raw DOM `el.addEventListener('saved', e => ...)` in tests receives a `CustomEvent` (`(e as CustomEvent).detail`).
+- **Events**: `@click="handler"` (passes `$event`), `@click="count++"`, `@click="save($event)"`, `@click="a(); b()"`. `$event` is always the native DOM `Event` / `CustomEvent`, so for `@Emit()` custom events read the emitted payload from `$event.detail` (e.g. `@saved="onSaved($event.detail)"`).
 - **Control Flow** (all branches are lazily mounted and cleaned up when hidden):
   - `*if="cond"` / `*else-if="other"` / `*else`
   - `*for="item of items; index as i; trackBy: item.id"` + optional sibling `*empty`
